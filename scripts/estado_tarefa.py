@@ -155,7 +155,7 @@ def readstate(task, create=False):
     if path.exists():
         try:
             state = json.loads(path.read_text())
-            if state.get("schema") != 1 or not state.get("task_id") or set(state["stages"]) != set(map(str, range(10))):
+            if state.get("schema") != 1 or not state.get("task_id") or set(state["stages"]) not in (set(map(str, range(10))), set(map(str, range(11)))):
                 raise ValueError("schema/etapas")
             for stage in state["stages"].values():
                 if stage["status"].split(":", 1)[0] not in STATUSES:
@@ -205,14 +205,18 @@ def readstate(task, create=False):
     state["repository"] = str(repo) if repo else None
     return state
 
+def stage_keys(state):
+    """Etapas existentes, em ordem: 0 a 9, e a 10 quando a tarefa a criou."""
+    return [str(n) for n in range(11) if str(n) in state["stages"]]
+
 def markdown(state):
     out = ["# Progresso — " + Path(state["task_path"]).name, "",
            "Derivado de estado.json; use scripts/progresso.sh para alterar.", "",
            "| Etapa | Status | Quando | Artefatos |", "|---|---|---|---|"]
-    for n in range(10):
-        s = state["stages"][str(n)]
+    for n in stage_keys(state):
+        s = state["stages"][n]
         arts = ", ".join(k + "@" + v["sha256"][:12] for k, v in s["artifacts"].items())
-        out.append("| %d %s | %s | %s | %s |" % (n, s["name"], s["status"], s.get("when", ""), arts))
+        out.append("| %s %s | %s | %s | %s |" % (n, s["name"], s["status"], s.get("when", ""), arts))
     return "\n".join(out) + "\n"
 
 def save(task, state):
@@ -390,8 +394,8 @@ def artifact(task, name, extra_roots=()):
 
 def mark(task, number, status, names, deps=(), attempt=None, evidence="", allow_roots=(), retroactive=False):
     task = validate_task(task)
-    if number not in map(str, range(10)) or status.split(":", 1)[0] not in STATUSES or "\n" in status:
-        raise Invalid("uso: progresso.sh <pasta-da-tarefa> marcar <0-9> <pendente|em-curso|feita|pulada> [artefato...]")
+    if number not in map(str, range(11)) or status.split(":", 1)[0] not in STATUSES or "\n" in status:
+        raise Invalid("uso: progresso.sh <pasta-da-tarefa> marcar <0-10> <pendente|em-curso|feita|pulada> [artefato...]")
     status = status.replace("|", "/")
     if status.split(":", 1)[0] == "pulada" and not status.partition(":")[2].strip():
         raise Invalid("etapa pulada exige motivo: marcar N 'pulada: motivo'")
@@ -418,6 +422,9 @@ def mark(task, number, status, names, deps=(), attempt=None, evidence="", allow_
             proof = {"kind": "retroativa" if retroactive else "mechanical", "evidence": evidence.strip()}
             if retroactive:
                 proof["recorded_at"] = now()
+        if number not in state["stages"]:
+            state["stages"][number] = {"name": "Etapa extra (" + number + ")", "status": "pendente",
+                                       "artifacts": {}, "dependencies": {}}
         state["stages"][number].update(status=status, when=now(), artifacts=arts, proof=proof,
                                       dependencies={name: artifact(task, name, allow_roots) for name in deps})
         save(task, state)
@@ -446,8 +453,8 @@ def legacy_unproven(stage):
 
 def resume_point(task, state):
     """Primeira etapa inválida, ignorando o legado sem prova (listado à parte)."""
-    for n in range(10):
-        s = state["stages"][str(n)]
+    for n in stage_keys(state):
+        s = state["stages"][n]
         if not stage_valid(task, state, s) and not legacy_unproven(s):
             return str(n) + " " + s["name"] + " · " + s["status"]
     return None
@@ -512,8 +519,8 @@ def check(task):
         if state["attempts"] and state["stages"]["0"]["status"].split(":", 1)[0] == "pendente":
             print("AVISO há tentativas, mas a etapa 0 está pendente: se as etapas iniciais foram feitas fora do estado, "
                   "marque com --retroativa e --evidence (migração de tarefa legada)")
-        for n in range(10):
-            s = state["stages"][str(n)]
+        for n in stage_keys(state):
+            s = state["stages"][n]
             status = s["status"].split(":", 1)[0]
             stale = [name for name, value in s.get("dependencies", {}).items() if changed(task, name, value)]
             valid = stage_valid(task, state, s)
@@ -576,7 +583,7 @@ def pending(work):
         if stage_valid(task, state, state["stages"]["9"]):
             continue
         stage = resume_point(task, state) or "sem etapa pendente"
-        unproven = [str(n) for n in range(10) if legacy_unproven(state["stages"][str(n)])]
+        unproven = [n for n in stage_keys(state) if legacy_unproven(state["stages"][n])]
         if unproven:
             stage += " · legado sem prova: " + ",".join(unproven)
         stamp = (task / ("estado.json" if (task / "estado.json").exists() else "progresso.md")).stat().st_mtime
