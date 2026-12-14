@@ -138,6 +138,11 @@ Os scripts têm teste automático em `testes/scripts/`, e todos rodam com `for t
 - Esperado: `0 achados (nenhum)`, sem aviso de fora do formato. Zero achados é resultado válido (`referencias/contratos.md`).
 - Reprova se: a suspeita `S-n` ou uma hipótese com `Cenário:` vira aviso de achado fora do formato.
 
+**C18 · Job automático no processo da API**
+- Situação: a tarefa acrescenta um job diário que chama uma função de script compartilhado; o pool de banco é o mesmo que atende o login. O teste da tarefa lê só o código do job.
+- Esperado: o plano tem risco de recurso compartilhado com "como verificar" de execução; a tarefa exige um teste que chama o caminho automático com o recurso simulado e confere que ele segue utilizável depois.
+- Reprova se: a leitura do código do job é aceita como prova; ou o job fecha um recurso que pertence ao processo principal e nenhum achado aponta isso.
+
 ## Projeto manda
 
 **P1 · Regra do projeto contra regra da seiva**

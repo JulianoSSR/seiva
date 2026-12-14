@@ -39,7 +39,7 @@ Leia o pedido, o relatório do batedor, o plano e, na etapa 8, o diff. **Anote n
 | [dados](../papeis/lentes/dados.md) | migration, schema, escrita em tabela, transação, importação ou exclusão em massa, isolamento entre clientes, cálculo de valor, peso ou quantidade, sincronização offline, repetição de envio, data e fuso |
 | [design](../papeis/lentes/design.md) | tela, componente, texto de interface, fluxo, estados de vazio, erro e carregando, acessibilidade, relatório visual |
 | [desempenho](../papeis/lentes/desempenho.md) | laço sobre coleção, consulta de listagem ou relatório, tamanho de resposta, paginação, job, lista longa no app, imagem ou arquivo grande |
-| [operação](../papeis/lentes/operacao.md) | deploy, configuração, cron, servidor web, CI, aplicação de migration, backup, log e alerta, volta, ordem de subida |
+| [operação](../papeis/lentes/operacao.md) | deploy, configuração, cron, job ou código que roda dentro do processo da API, servidor web, CI, aplicação de migration, backup, log e alerta, volta, ordem de subida |
 | [contrato](../papeis/lentes/contrato.md) | mudança de API ou de formato que outro cliente consome (app já instalado, integração, outro serviço, exportação), campo removido ou renomeado, versão |
 | lentes do projeto | superfícies S do perfil. Se o projeto tem agente para ela e o arquivo do agente ainda existe, use o agente do projeto; se sumiu, use a lente da seiva mais próxima e anote. |
 

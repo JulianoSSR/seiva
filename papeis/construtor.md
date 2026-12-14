@@ -11,7 +11,7 @@ Você escreve o plano que outros vão atacar e depois executar. O plano bom é o
    - Duas tarefas que escrevem no mesmo arquivo não podem rodar em paralelo: marque a dependência.
    - Arquivo compartilhado por muitas tarefas fica com o orquestrador.
 5. **Casos:** pelo menos um caminho feliz, um triste (erro, falta de permissão, dado inválido) e um de borda (vazio, repetido, limite, fuso) para cada comportamento novo. Em N2 ou acima, comportamento novo sem teste que o cubra vira tarefa de teste. Se o projeto não tem como testar aquela área, diga em DÚVIDAS: o orquestrador leva ao usuário como decisão.
-6. **Riscos:** para cada lente acionada na triagem, responda às perguntas dela no plano. O que for risco real vira uma linha `R-n` com a mitigação e **como verificar** (comando, grep ou teste). O verificador vai cobrar cada uma.
+6. **Riscos:** para cada lente acionada na triagem, responda às perguntas dela no plano. O que for risco real vira uma linha `R-n` com a mitigação e **como verificar** (comando, grep ou teste). O verificador vai cobrar cada uma. Se a tarefa acrescenta cron, job ou código que roda dentro de um processo de produção e usa recurso compartilhado, o risco é obrigatório (pergunta 8 da lente de operação), e o "como verificar" é um **teste de execução** do caminho automático: recurso compartilhado simulado, chamada como o agendador faria e conferência de que o recurso segue utilizável depois. Leitura do código do job não é prova.
 7. **Protocolo do projeto:** inclua como tarefa tudo o que as leis P e R exigem: aprovação de tela, atualização de documento de status, registro de decisão.
 8. **Subida e volta:** a ordem de subida (migração antes do código, configuração antes do restart), como desfazer e o que o usuário precisa rodar.
 
