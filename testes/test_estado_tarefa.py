@@ -475,6 +475,99 @@ class StateTests(unittest.TestCase):
             self.diff("a")
         self.assertEqual("previous", (self.task / "diff.patch").read_text())
 
+    # --- Foto da base enxuta: arquivo igual ao HEAD guarda só o id do blob ---
+    def commit(self, *names):
+        g = ["-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", *g, "add", "--", *names], check=True)
+        subprocess.run(["git", *g, "commit", "-qm", "base"], check=True)
+
+    def test_baseline_keeps_content_only_for_files_different_from_head(self):
+        (self.repo / "igual").write_text("igual ao HEAD\n")
+        (self.repo / "mexido").write_text("versão do HEAD\n")
+        (self.repo / "modo").write_text("x\n")
+        (self.repo / "modo").chmod(0o644)
+        os.symlink("igual", self.repo / "link")
+        self.commit("igual", "mexido", "modo", "link")
+        (self.repo / "mexido").write_text("alterado antes da tarefa\n")
+        (self.repo / "modo").chmod(0o755)
+        (self.repo / "novo").write_text("não rastreado\n")
+        self.init()
+        files = self.state()["baseline"]["files"]
+        for rel in ("igual", "link"):
+            self.assertNotIn("data", files[rel], rel)
+            self.assertTrue(files[rel]["git_blob"], rel)
+        for rel in ("mexido", "modo", "novo"):
+            self.assertIn("data", files[rel], rel)
+            self.assertNotIn("git_blob", files[rel], rel)
+
+    def test_diff_of_file_equal_to_head_reads_base_from_git(self):
+        p = self.repo / "a"
+        p.write_bytes(b"old\n")
+        self.commit("a")
+        self.init()
+        self.base("a")
+        self.assertNotIn("data", self.state()["baseline"]["files"]["a"])
+        p.write_bytes(b"new\n")
+        patch = self.diff("a")
+        self.assertIn(b"-old", patch)
+        self.assertIn(b"+new", patch)
+        # A base continua valendo depois de outro commit mexer no HEAD.
+        self.commit("a")
+        self.assertEqual(patch, self.diff("a"))
+        p.write_bytes(b"old\n")
+        subprocess.run(["git", "apply", "--binary", "-"], input=patch, check=True)
+        self.assertEqual(b"new\n", p.read_bytes())
+
+    def test_old_state_with_inline_content_still_diffs(self):
+        p = self.repo / "a"
+        p.write_bytes(b"old\n")
+        self.commit("a")
+        self.init()
+        self.base("a")
+        state = self.state()
+        entry = state["baseline"]["files"]["a"]
+        del entry["git_blob"]
+        entry["data"] = "b2xkCg=="
+        (self.task / "estado.json").write_text(json.dumps(state))
+        p.write_bytes(b"new\n")
+        self.assertIn(b"-old", self.diff("a"))
+
+    def test_missing_git_object_refuses_diff(self):
+        p = self.repo / "a"
+        p.write_bytes(b"old\n")
+        self.commit("a")
+        self.init()
+        self.base("a")
+        state = self.state()
+        state["baseline"]["files"]["a"]["git_blob"] = "0" * 40
+        (self.task / "estado.json").write_text(json.dumps(state))
+        (self.task / "diff.patch").write_text("previous")
+        p.write_bytes(b"new\n")
+        with self.assertRaisesRegex(m.Invalid, "sumiu do git"):
+            self.diff("a")
+        self.assertEqual("previous", (self.task / "diff.patch").read_text())
+
+    def test_wrong_blob_content_is_corruption(self):
+        (self.repo / "a").write_bytes(b"old\n")
+        (self.repo / "b").write_bytes(b"outro\n")
+        self.commit("a", "b")
+        self.init()
+        self.base("a")
+        state = self.state()
+        state["baseline"]["files"]["a"]["git_blob"] = state["baseline"]["files"]["b"]["git_blob"]
+        (self.task / "estado.json").write_text(json.dumps(state))
+        (self.repo / "a").write_bytes(b"new\n")
+        with self.assertRaisesRegex(m.Invalid, "base corrompida"):
+            self.diff("a")
+
+    def test_baseline_size_does_not_grow_with_committed_content(self):
+        for i in range(50):
+            (self.repo / ("f%02d" % i)).write_bytes(os.urandom(4000))
+        self.commit(*["f%02d" % i for i in range(50)])
+        self.init()
+        # 200 KB rastreados e iguais ao HEAD: o estado guarda ids, não conteúdo.
+        self.assertLess((self.task / "estado.json").stat().st_size, 40000)
+
     def test_schema_rejects_empty_artifact_hash(self):
         self.init()
         state = self.state()

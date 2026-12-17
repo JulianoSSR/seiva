@@ -15,7 +15,7 @@ bash scripts/nova-tarefa.sh <pasta-de-trabalho> <slug>
 bash scripts/base-tarefa.sh <tarefa> --exclusive caminho/arquivo outro/arquivo
 ```
 
-A primeira chamada registra base e foto da árvore, preservando índice e alterações locais. A segunda adquire o escopo antes da edição e confere a base. Base e snapshot não provam autoria; arquivo alterado por outra sessão não passa a pertencer à tarefa. Conflito exige combinar a divisão.
+A primeira chamada registra base e foto da árvore, preservando índice e alterações locais. A foto guarda o conteúdo só do arquivo que já diferia do HEAD (alterado, não rastreado, com outro modo); o igual ao HEAD fica com hash e id do blob, e o `diff-tarefa.sh` o lê do git. Se esse objeto sumir (reset ou rebase seguidos de `gc`), o diff recusa e pede reconstruir a base com o responsável. A segunda adquire o escopo antes da edição e confere a base. Base e snapshot não provam autoria; arquivo alterado por outra sessão não passa a pertencer à tarefa. Conflito exige combinar a divisão.
 
 `diff-tarefa.sh <tarefa> <arquivos>` usa a base e o escopo registrados. Em legado sem base confiável, interrompa para reconstruir a proveniência com o responsável; nunca substitua a base por HEAD atual silenciosamente.
 

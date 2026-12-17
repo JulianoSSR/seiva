@@ -118,7 +118,42 @@ def fingerprint(path):
     return {"exists": True, "sha256": digest(data), "mode": mode, "data": base64.b64encode(data).decode()}
 
 def signature(fp):
-    return {k: v for k, v in fp.items() if k != "data"}
+    # "data" e "git_blob" dizem onde está o conteúdo, não qual é: a comparação usa hash e modo.
+    return {k: v for k, v in fp.items() if k not in {"data", "git_blob"}}
+
+def git_blob_id(data, object_format):
+    """Id que o git daria a estes bytes como blob (mesma conta do git hash-object, sem filtros)."""
+    h = hashlib.sha256() if object_format == "sha256" else hashlib.sha1()
+    h.update(b"blob %d\0" % len(data))
+    h.update(data)
+    return h.hexdigest()
+
+def head_blobs(repo):
+    """Caminho -> (modo, id do blob) de cada arquivo do HEAD; vazio sem HEAD."""
+    out = {}
+    for entry in git(repo, "ls-tree", "-rz", "HEAD").stdout.split(b"\0"):
+        meta, _, name = entry.partition(b"\t")
+        parts = meta.split()
+        if len(parts) == 3 and parts[1] == b"blob":
+            out[os.fsdecode(name)] = (parts[0].decode(), parts[2].decode())
+    return out
+
+def baseline_bytes(repo, fp, rel):
+    """Conteúdo da foto da base: guardado no estado ou, quando igual ao HEAD da época, lido do git."""
+    if "data" in fp:
+        data = base64.b64decode(fp["data"], validate=True)
+    elif fp.get("git_blob"):
+        p = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", fp["git_blob"]],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if p.returncode != 0:
+            raise Invalid("base sem conteúdo: o objeto " + fp["git_blob"] + " de " + rel +
+                          " sumiu do git (gc depois de reset ou rebase?); reconstrua a base com o responsável")
+        data = p.stdout
+    else:
+        raise Invalid("base sem conteúdo: " + rel)
+    if digest(data) != fp["sha256"]:
+        raise Invalid("base corrompida: " + rel)
+    return data
 
 def validate_task(task):
     task = Path(task).resolve()
@@ -253,8 +288,11 @@ def init(task, repo=None):
                 meta, _, name = entry.partition(b"\t")
                 if meta.startswith(b"160000 "):
                     gitlinks.add(os.fsdecode(name))
+            blobs = {}
             if head.returncode == 0:
                 names.update(filter(None, git(repo, "ls-tree", "-rz", "--name-only", "HEAD").stdout.split(b"\0")))
+                blobs = head_blobs(repo)
+            fmt = git(repo, "rev-parse", "--show-object-format", allowed=(0, 128)).stdout.decode().strip() or "sha1"
             files = {}
             for name in sorted(names):
                 rel = os.fsdecode(name)
@@ -266,7 +304,15 @@ def init(task, repo=None):
                     # Submódulo: registrado pelo commit, nunca entra em escopo de arquivo.
                     files[rel] = {"exists": True, "mode": "160000", "sha256": None, "gitlink": True}
                     continue
-                files[rel] = fingerprint(p)
+                fp = fingerprint(p)
+                # Igual ao HEAD byte a byte e no modo: o git já guarda o conteúdo, a base guarda só o id.
+                # Filtro (autocrlf, LFS) muda os bytes e o arquivo cai no caminho seguro, com conteúdo.
+                if fp["exists"] and blobs.get(rel, (None, None))[0] == fp["mode"]:
+                    blob = git_blob_id(base64.b64decode(fp["data"]), fmt)
+                    if blob == blobs[rel][1]:
+                        del fp["data"]
+                        fp["git_blob"] = blob
+                files[rel] = fp
             state["repository"] = str(repo)
             state["baseline"] = {"captured_at": now(), "head": head.stdout.decode().strip() or None, "files": files}
         save(task, state)
@@ -349,9 +395,9 @@ def diff(task, names):
                     raise Invalid("escopo exclusivo não adquirido: " + rel)
                 old = state["baseline"]["files"].get(rel, {"exists": False})
                 if old["exists"]:
-                    data = base64.b64decode(old["data"], validate=True)
-                    if digest(data) != old["sha256"] or old["mode"] not in {"100644", "100755", "120000"}:
+                    if old["mode"] not in {"100644", "100755", "120000"}:
                         raise Invalid("base corrompida: " + rel)
+                    old = dict(old, data=base64.b64encode(baseline_bytes(repo, old, rel)).decode())
                 current = fingerprint(repo / rel)
                 if not old["exists"] and not current["exists"]:
                     raise Invalid("arquivo solicitado ausente na base e na entrega: " + rel)

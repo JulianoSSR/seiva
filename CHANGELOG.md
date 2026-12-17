@@ -1,5 +1,10 @@
 # Registro de mudanças
 
+## Em desenvolvimento
+
+- **Foto da base enxuta.** `estado.json` guardava em base64 o conteúdo de todo arquivo do repositório (23 MB por tarefa no ciclo-arboris). Agora o arquivo igual ao HEAD fica só com hash, modo e id do blob, e o diff lê o conteúdo com `git cat-file`; o que já diferia do HEAD continua com conteúdo. No mesmo repositório: 23,7 MB → 240 KB. Estado antigo, com conteúdo, continua valendo. Objeto sumido do git recusa o diff em vez de inventar base.
+- **Modelo por categoria obrigatório.** `attempt-start` exige `--categoria`, recusa `script` e grava o modelo e o esforço da categoria (`rapido` haiku/low, `padrao` sonnet/medium, `forte` opus/high, `profundo` fable/xhigh). Modelo de outra categoria só com `--fora-da-categoria 'motivo'`. Alias e ID contam igual (`sonnet` = `claude-sonnet-5-5`), na abertura e no `--modelo-real`.
+
 ## 1.7.0 (2026-11-11)
 
 Ajustes vindos da tarefa `2026-11-09-e1-raiz` (Raiz Mestra), em que o limite de 5 horas cortou cinco implementadores e a retomada não percebeu:
