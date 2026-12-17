@@ -14,6 +14,8 @@ metadata:
 
 # Seiva
 
+**Regra de modelo:** nenhum agente herda o modelo da sessão. Cada papel roda no modelo da sua categoria (`rapido` → Haiku, `padrao` → Sonnet, `forte` → Opus, `profundo` → Fable), passado explicitamente no disparo; `script` não abre agente. Detalhes em [modelos](referencias/modelos.md).
+
 **A Seiva organiza o trabalho conforme o projeto, o risco e a prova disponível.** O orquestrador lê suas regras, classifica o risco, usa só os papéis necessários e fecha com evidência. Não instala hooks, agentes globais nem configuração carregada em toda sessão.
 
 ## Regras do núcleo

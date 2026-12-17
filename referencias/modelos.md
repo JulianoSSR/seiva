@@ -1,14 +1,37 @@
 # Categorias de modelo
 
-A categoria descreve capacidade necessária, não uma marca ou um preço fixo. O mapa do ambiente é detectado no início da tarefa e guardado no perfil com fonte, data e limitações.
+A categoria descreve a capacidade que a atividade exige. Cada categoria tem **um** modelo da família Claude 5, e o agente nasce com ele explícito.
 
-| Categoria | Uso |
-|---|---|
-| `script` | contagem, hash, diff, teste, extração e validação determinística |
-| `rapido` | localização, extração curta e premissa mensurável |
-| `padrao` | implementação delimitada, teste, plano e revisão N2 |
-| `forte` | plano e lentes N3, implementação delicada |
-| `profundo` | adversário N3, arquitetura e defeito persistente |
+| Categoria | Uso | Modelo (alias do Agent / ID) | Esforço (`effort`) |
+|---|---|---|---|
+| `script` | contagem, hash, diff, teste, extração e validação determinística | nenhum: comando direto, sem agente | — |
+| `rapido` | localização, extração curta e premissa mensurável | `haiku` / `claude-haiku-5-5` | `low` |
+| `padrao` | implementação delimitada, teste, plano e revisão N2 | `sonnet` / `claude-sonnet-5-5` | `medium` |
+| `forte` | plano e lentes N3, implementação delicada | `opus` / `claude-opus-5-5` | `high` |
+| `profundo` | adversário N3, arquitetura e defeito persistente | `fable` / `claude-fable-5-2` | `xhigh` |
+
+`max` não entra na tabela: só se o usuário pedir por tarefa. O esforço é a segunda metade da categoria: o modelo define a capacidade, o esforço define quanto ela pensa antes de responder.
+
+## Modelo da sessão não é padrão
+
+O modelo selecionado na sessão (Sonnet, Opus ou Fable) **nunca** é herdado por agente. Cada disparo passa `model` com o alias da categoria, e o registro da tentativa grava a categoria antes da execução. `estado_tarefa.py attempt-start` recusa sem `--categoria`, recusa `script` (vira comando) e recusa modelo diferente do da categoria, salvo `--fora-da-categoria 'motivo'`, que fica registrado. Ao concluir, se o modelo real declarado não é da mesma família do registrado (alias e ID valem igual: `sonnet` = `claude-sonnet-5-5`), a tentativa não conclui com ele.
+
+Subir de categoria exige evidência de que a menor não dá conta (falha de critério, não preferência). Descer exige que o critério continue verificado. A escolha entre Haiku, Sonnet, Opus e Fable fica com a atividade, não com a sessão.
+
+O esforço (`effort`) vem da tabela acima e é passado no disparo junto com o `model`. Quem definiu a tabela foi o orquestrador, a pedido do usuário [usuário, 2026-11-12]; mudar um valor é uma linha, e exige a mesma aprovação de qualquer regra do núcleo.
+
+O mapa do ambiente (quais aliases a conta aceita) é detectado no início da tarefa e guardado no perfil com fonte, data e limitações. Se um alias não estiver disponível, a tarefa para e registra a lacuna: não troca por outro modelo em silêncio.
+
+### Fable indisponível
+
+O Fable exige cobrança extra na conta, por isso pode não estar disponível em alguns momentos [usuário, 2026-11-12]. Para a categoria `profundo`, isso segue a regra de indisponibilidade:
+
+- A tentativa **não abre** com outro modelo. Ela fica pendente, registrada com a data da observação.
+- Se a tarefa for sensível (N3, adversário de plano ou de código, revisão de segurança), não troca por Opus automaticamente: espera o Fable ou o responsável escolhe, com o custo e a perda de independência escritos.
+- Se a tarefa não for sensível, um Opus com `--fora-da-categoria 'Fable indisponível em AAAA-MM-DD'` é permitido, e a revisão fica marcada como de categoria menor.
+- Quando o Fable voltar, a categoria `profundo` é conferida de novo antes de dar a tarefa por encerrada.
+
+Isso não muda a tabela: `profundo` continua Fable. A indisponibilidade é do dia, não permanente.
 
 ## O que otimizar
 
@@ -27,7 +50,7 @@ N2 admite outra instância no mesmo modelo, de contexto limpo. N3 requer a diver
 
 ## Categoria por papel e modelo real
 
-A triagem fixa a categoria de **cada papel** (batedor, construtor, adversário, lentes, implementador, verificador, revisor, conserto) e o pacote a registra. O disparo passa o `model` explícito; agente que herda o modelo da sessão não cumpre a categoria. Se o adaptador não deixa escolher o modelo, a tarefa registra a lacuna (`attempt-start` sem `--modelo` avisa) e **não declara independência**. Cada relatório e cada tentativa guardam o modelo real usado (`attempt-complete --modelo-real`), porque o pedido e a execução podem divergir. Revisão e conserto em categoria menor que a exigida valem como autoconferência, não como portão.
+A triagem fixa a categoria de **cada papel** (batedor, construtor, adversário, lentes, implementador, verificador, revisor, conserto) e o pacote a registra. O disparo passa o `model` explícito; agente que herda o modelo da sessão não cumpre a categoria. Se o adaptador não deixa escolher o modelo, a tarefa registra a lacuna e **não declara independência**: o `attempt-start` grava o modelo da categoria como pedido, e só o `--modelo-real` mostra o que rodou. Cada relatório e cada tentativa guardam o modelo real usado (`attempt-complete --modelo-real`), porque o pedido e a execução podem divergir. Revisão e conserto em categoria menor que a exigida valem como autoconferência, não como portão.
 
 ## Repetição e indisponibilidade
 

@@ -382,7 +382,7 @@ class StateTests(unittest.TestCase):
         (self.task / "package.md").write_text("instructions")
         if report_preexisting:
             (self.task / "report.md").write_text("old report")
-        self.quiet(m.attempt_start, self.task, "r1", "agent", "package.md", "report.md")
+        self.quiet(m.attempt_start, self.task, "r1", "agent", "package.md", "report.md", category="padrao")
 
     def report(self, text):
         # O produtor da fixture escreve o envelope ao terminar, antes da confirmação.
@@ -587,18 +587,18 @@ class StateTests(unittest.TestCase):
     def test_running_attempt_blocks_new_id_for_same_job_or_report(self):
         self.start()
         with self.assertRaisesRegex(m.Invalid, "running sobreposta"):
-            m.attempt_start(self.task, "r2", "agent", "package.md", "different.md")
+            m.attempt_start(self.task, "r2", "agent", "package.md", "different.md", category="padrao")
         (self.task / "other-package.md").write_text("different instructions")
         with self.assertRaisesRegex(m.Invalid, "running sobreposta"):
-            m.attempt_start(self.task, "r2", "other-agent", "other-package.md", "report.md")
+            m.attempt_start(self.task, "r2", "other-agent", "other-package.md", "report.md", category="padrao")
         # Caminho absoluto e relativo do mesmo relatório não autorizam duplicação.
         with self.assertRaisesRegex(m.Invalid, "running sobreposta"):
-            m.attempt_start(self.task, "r2", "other-agent", "other-package.md", str(self.task / "report.md"))
+            m.attempt_start(self.task, "r2", "other-agent", "other-package.md", str(self.task / "report.md"), category="padrao")
 
     def test_cancelled_attempt_allows_explicit_retry_with_new_id(self):
         self.start()
         self.quiet(m.attempt_complete, self.task, "r1", "cancelled", [], "runtime confirmou cancelamento")
-        self.quiet(m.attempt_start, self.task, "r2", "agent", "package.md", "report.md")
+        self.quiet(m.attempt_start, self.task, "r2", "agent", "package.md", "report.md", category="padrao")
         self.assertEqual("running", self.state()["attempts"]["r2"]["status"])
 
     def test_check_lists_running_attempt_without_inventing_runtime_liveness(self):
@@ -682,8 +682,8 @@ class StateTests(unittest.TestCase):
         self.start()
         self.quiet(m.attempt_interrupt, self.task, "r1", "limite de 5h", 123456)
         with self.assertRaisesRegex(m.Invalid, "interrompida do mesmo trabalho"):
-            m.attempt_start(self.task, "r2", "agent", "package.md", "report.md")
-        self.quiet(m.attempt_start, self.task, "r2", "agent", "package.md", "report.md", resume="r1")
+            m.attempt_start(self.task, "r2", "agent", "package.md", "report.md", category="padrao")
+        self.quiet(m.attempt_start, self.task, "r2", "agent", "package.md", "report.md", resume="r1", category="padrao")
         st = self.state()
         self.assertEqual("r2", st["attempts"]["r1"]["resolved_by"])
         self.assertEqual(123456, st["attempts"]["r1"]["interruption"]["tokens_spent"])
@@ -692,10 +692,10 @@ class StateTests(unittest.TestCase):
     def test_resume_rejects_attempt_that_was_not_interrupted(self):
         self.start()
         with self.assertRaisesRegex(m.Invalid, "running sobreposta"):
-            m.attempt_start(self.task, "r2", "agent", "package.md", "report.md", resume="r1")
+            m.attempt_start(self.task, "r2", "agent", "package.md", "report.md", resume="r1", category="padrao")
         (self.task / "p2.md").write_text("other")
         with self.assertRaisesRegex(m.Invalid, "interrompida e sem conclusão"):
-            m.attempt_start(self.task, "r2", "other", "p2.md", "r2.md", resume="r1")
+            m.attempt_start(self.task, "r2", "other", "p2.md", "r2.md", resume="r1", category="padrao")
 
     def test_complete_report_of_interrupted_agent_is_accepted_and_recorded(self):
         self.start()
@@ -732,38 +732,61 @@ class StateTests(unittest.TestCase):
         with self.assertRaisesRegex(m.Invalid, "categoria inválida"):
             m.attempt_start(self.task, "r1", "agent", "package.md", "report.md", category="barato")
         self.quiet(m.attempt_start, self.task, "r1", "agent", "package.md", "report.md",
-                   model="fable", category="forte", context_tokens=40000)
+                   model="claude-fable-5-2", category="profundo", context_tokens=40000)
         a = self.state()["attempts"]["r1"]
-        self.assertEqual(("fable", "forte", 40000), (a["model"], a["model_category"], a["inherited_context_tokens"]))
+        self.assertEqual(("fable", "profundo", "xhigh", 40000),
+                         (a["model"], a["model_category"], a["effort"], a["inherited_context_tokens"]))
         self.report("ok")
         self.quiet(m.attempt_complete, self.task, "r1", "concluido", ["report.md"], "passou",
                    real_model="claude-fable", tokens=9000)
         self.assertEqual("claude-fable", self.state()["attempts"]["r1"]["model_real"])
 
-    def test_missing_model_is_warned_not_invented(self):
-        out = io.StringIO()
+    def test_category_required_and_script_opens_no_agent(self):
         (self.task / "package.md").write_text("instructions")
-        with redirect_stdout(out):
+        with self.assertRaisesRegex(m.Invalid, "categoria obrigatória"):
             m.attempt_start(self.task, "r1", "agent", "package.md", "report.md")
-        self.assertIn("categoria/modelo não registrados", out.getvalue())
-        self.assertIsNone(self.state()["attempts"]["r1"]["model_category"])
+        with self.assertRaisesRegex(m.Invalid, "script não abre agente"):
+            m.attempt_start(self.task, "r1", "agent", "package.md", "report.md", category="script")
+        self.assertFalse((self.task / "estado.json").exists())
+
+    def test_model_comes_from_category_unless_justified(self):
+        (self.task / "package.md").write_text("instructions")
+        self.quiet(m.attempt_start, self.task, "r1", "agent", "package.md", "report.md", category="rapido")
+        self.assertEqual(("haiku", "low"), (self.state()["attempts"]["r1"]["model"], self.state()["attempts"]["r1"]["effort"]))
+        with self.assertRaisesRegex(m.Invalid, "pede o modelo opus, não sonnet"):
+            m.attempt_start(self.task, "r2", "a2", "package.md", "r2.md", model="claude-sonnet-5-5", category="forte")
+        self.quiet(m.attempt_start, self.task, "r2", "a2", "package.md", "r2.md", model="opus", category="profundo",
+                   fora_da_categoria="Fable indisponível em 2026-12-16")
+        a = self.state()["attempts"]["r2"]
+        self.assertEqual(("opus", "Fable indisponível em 2026-12-16"), (a["model"], a["fora_da_categoria"]))
+
+    def test_real_model_must_match_registered_family(self):
+        (self.task / "package.md").write_text("instructions")
+        self.quiet(m.attempt_start, self.task, "r1", "agent", "package.md", "report.md", category="padrao")
+        self.report("ok")
+        with self.assertRaisesRegex(m.Invalid, "difere do registrado"):
+            m.attempt_complete(self.task, "r1", "concluido", ["report.md"], "passou", real_model="claude-opus-5-5")
+        self.assertIsNone(self.state()["attempts"]["r1"]["terminal"])
+        self.quiet(m.attempt_complete, self.task, "r1", "concluido", ["report.md"], "passou",
+                   real_model="claude-sonnet-5-5")
+        self.assertEqual("concluido", self.state()["attempts"]["r1"]["status"])
 
     def test_context_above_limit_refused_unless_justified(self):
         (self.task / "package.md").write_text("instructions")
         with self.assertRaisesRegex(m.Invalid, "acima de 150000"):
-            m.attempt_start(self.task, "r1", "agent", "package.md", "report.md", context_tokens=200000)
+            m.attempt_start(self.task, "r1", "agent", "package.md", "report.md", context_tokens=200000, category="padrao")
         self.assertNotIn("r1", (self.state()["attempts"] if (self.task / "estado.json").exists() else {}))
         self.quiet(m.attempt_start, self.task, "r1", "agent", "package.md", "report.md",
-                   context_tokens=200000, above_limit="não dá para dividir: um só arquivo")
+                   context_tokens=200000, above_limit="não dá para dividir: um só arquivo", category="padrao")
         self.assertEqual("não dá para dividir: um só arquivo", self.state()["attempts"]["r1"]["above_limit_reason"])
 
     def test_parallel_limit_counts_running_attempts(self):
         for i in range(m.MAX_PARALLEL):
             (self.task / ("p%d.md" % i)).write_text("pacote %d" % i)
-            self.quiet(m.attempt_start, self.task, "a%d" % i, "ag%d" % i, "p%d.md" % i, "r%d.md" % i)
+            self.quiet(m.attempt_start, self.task, "a%d" % i, "ag%d" % i, "p%d.md" % i, "r%d.md" % i, category="padrao")
         (self.task / "px.md").write_text("pacote x")
         with self.assertRaisesRegex(m.Invalid, "limite"):
-            m.attempt_start(self.task, "ax", "agx", "px.md", "rx.md")
+            m.attempt_start(self.task, "ax", "agx", "px.md", "rx.md", category="padrao")
 
     def test_usage_snapshots_produce_delta_and_never_zero_missing_fields(self):
         self.quiet(m.usage, self.task, "antes", {"input": 100, "output": 50, "cache_read": 1000, "cache_write": None},

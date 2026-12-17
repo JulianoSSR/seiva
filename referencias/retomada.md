@@ -22,7 +22,7 @@ A primeira chamada registra base e foto da árvore, preservando índice e altera
 ## Registrar uma tentativa
 
 ```bash
-python3 scripts/estado_tarefa.py attempt-start <tarefa> <id> <agente> <pacote> <relatorio>
+python3 scripts/estado_tarefa.py attempt-start <tarefa> <id> <agente> <pacote> <relatorio> --categoria padrao
 python3 scripts/estado_tarefa.py attempt-complete <tarefa> <id> concluido --artifact <relatorio> --evidence '<comando e resultado>'
 python3 scripts/estado_tarefa.py attempt-check <tarefa> <id>
 ```
@@ -46,7 +46,7 @@ Sem caminho, liste pendentes; com várias tarefas, pergunte qual. Leia contexto 
 python3 scripts/estado_tarefa.py attempt-ping <tarefa> <id>                       # sinal de vida, a cada etapa do agente
 python3 scripts/estado_tarefa.py attempt-sweep <tarefa> [--stale-minutos 15]      # na retomada: running sem sinal vira interrompida
 python3 scripts/estado_tarefa.py attempt-interrupt <tarefa> <id> --motivo 'limite de 5h' [--tokens N]
-python3 scripts/estado_tarefa.py attempt-start <tarefa> <novo-id> <agente> <pacote> <relatorio> --retoma <id-interrompida>
+python3 scripts/estado_tarefa.py attempt-start <tarefa> <novo-id> <agente> <pacote> <relatorio> --categoria padrao --retoma <id-interrompida>
 ```
 
 **Automático.** `progresso.sh <tarefa> conferir` já faz a varredura sozinho (só grava se achar algo) e `attempt-sweep` existe para chamá-la isolada. Ao abrir uma leva, suba o vigia em segundo plano com a ferramenta do harness (no Claude Code, `Bash` com `run_in_background` ou `Monitor`):
@@ -65,7 +65,7 @@ Registro `running` não prova processo vivo. Ao retomar, rode `attempt-sweep` an
 
 ### Contexto, modelo e paralelismo
 
-`attempt-start` aceita `--categoria` (script, rapido, padrao, forte, profundo), `--modelo` e `--contexto-tokens` (tamanho do que o agente herda; ausente fica registrado como não informado). Pacote mais contexto acima de 150 mil tokens recusa o disparo: divida a tarefa ou grave o contexto curto e abra outra sessão; `--acima-do-limite 'motivo'` autoriza e fica registrado. Mais de 3 tentativas `running` ao mesmo tempo recusam (`--max-paralelo` muda, com motivo). O tamanho do pacote é estimado por bytes, não é contagem oficial.
+`attempt-start` exige `--categoria` (rapido, padrao, forte, profundo; `script` é recusada porque não abre agente). Sem `--modelo`, grava o modelo da categoria; com ele, aceita alias ou ID (`sonnet`, `claude-sonnet-5-5`) e recusa modelo de outra categoria sem `--fora-da-categoria 'motivo'` (ver [modelos](modelos.md)). Aceita também `--contexto-tokens` (tamanho do que o agente herda; ausente fica registrado como não informado). Pacote mais contexto acima de 150 mil tokens recusa o disparo: divida a tarefa ou grave o contexto curto e abra outra sessão; `--acima-do-limite 'motivo'` autoriza e fica registrado. Mais de 3 tentativas `running` ao mesmo tempo recusam (`--max-paralelo` muda, com motivo). O tamanho do pacote é estimado por bytes, não é contagem oficial.
 
 ### Medição da tarefa
 

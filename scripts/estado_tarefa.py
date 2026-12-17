@@ -26,6 +26,18 @@ STALE_MINUTES = 15          # sem sinal por este tempo, "running" é suspeita de
 CONTEXT_LIMIT = 150000      # tokens: pacote + contexto herdado acima disto pedem divisão
 MAX_PARALLEL = 3            # tentativas running ao mesmo tempo
 CATEGORIES = {"script", "rapido", "padrao", "forte", "profundo"}
+# Modelo da categoria (família Claude 5, aliases do Agent). O modelo padrão da
+# sessão nunca entra no lugar: agente sem modelo explícito não abre tentativa.
+MODELO_DA_CATEGORIA = {"rapido": "haiku", "padrao": "sonnet", "forte": "opus", "profundo": "fable"}
+# Esforço da categoria (valores do parâmetro effort do Agent). Espelha referencias/modelos.md.
+ESFORCO_DA_CATEGORIA = {"rapido": "low", "padrao": "medium", "forte": "high", "profundo": "xhigh"}
+
+def familia_modelo(model):
+    """'claude-sonnet-5-5', 'sonnet-5-5' e 'sonnet' são o mesmo modelo para a regra; o resto volta como veio."""
+    name = (model or "").strip().lower()
+    name = name[len("claude-"):] if name.startswith("claude-") else name
+    head = name.split("-", 1)[0]
+    return head if head in MODELO_DA_CATEGORIA.values() else (model or "").strip()
 
 class Invalid(Exception):
     pass
@@ -587,12 +599,21 @@ def pending(work):
         print("nenhuma tarefa por terminar em " + str(work / "tarefas"))
 
 def attempt_start(task, attempt_id, agent, package, report, model=None, category=None, context_tokens=None,
-                  above_limit="", resume=None, max_parallel=MAX_PARALLEL):
+                  above_limit="", resume=None, max_parallel=MAX_PARALLEL, fora_da_categoria=""):
     task = validate_task(task)
     if not re.fullmatch(r"[A-Za-z0-9._-]+", attempt_id):
         raise Invalid("identificador de tentativa inválido")
-    if category is not None and category not in CATEGORIES:
+    if category is None:
+        raise Invalid("categoria obrigatória: o modelo do agente sai da categoria, nunca do padrão da sessão")
+    if category not in CATEGORIES:
         raise Invalid("categoria inválida; use: " + ", ".join(sorted(CATEGORIES)))
+    if category == "script":
+        raise Invalid("categoria script não abre agente: rode o comando direto e registre a evidência")
+    expected = MODELO_DA_CATEGORIA[category]
+    model = expected if model is None else familia_modelo(model)
+    if model != expected and not fora_da_categoria.strip():
+        raise Invalid("categoria %s pede o modelo %s, não %s; para trocar, --fora-da-categoria 'motivo'"
+                      % (category, expected, model))
     with lock(task / ".estado.lock"):
         state = readstate(task, create=True)
         if attempt_id in state["attempts"]:
@@ -632,15 +653,14 @@ def attempt_start(task, attempt_id, agent, package, report, model=None, category
         state["attempts"][attempt_id] = {"task_id": state["task_id"], "attempt_id": attempt_id, "agent": agent,
             "package": package, "package_hash": package_hash["sha256"], "report": report,
             "status": "running", "started_at": now(), "last_seen_at": now(), "terminal": None,
-            "model": model, "model_category": category,
+            "model": model, "model_category": category, "effort": ESFORCO_DA_CATEGORIA[category],
+            "fora_da_categoria": fora_da_categoria.strip() or None,
             "package_tokens_est": package_tokens, "inherited_context_tokens": context_tokens,
             "above_limit_reason": above_limit.strip() or None, "resumes": resume,
             "report_before": signature(fingerprint(artifact_path(task, report)))}
         save(task, state)
         print("ATTEMPT " + attempt_id + " running · pacote ≈ %d tokens · contexto herdado: %s" %
               (package_tokens, "não informado" if context_tokens is None else context_tokens))
-        if category is None or model is None:
-            print("AVISO categoria/modelo não registrados: o relatório não poderá afirmar independência nem custo por papel")
 
 def attempt_ping(task, attempt_id):
     task = validate_task(task)
@@ -761,6 +781,9 @@ def attempt_complete(task, attempt_id, status, names, evidence, real_model=None,
         a["status"] = status
         if real_model:
             a["model_real"] = real_model
+            if status == "concluido" and a.get("model") and familia_modelo(real_model) != familia_modelo(a["model"]):
+                raise Invalid("modelo real %s difere do registrado %s: a tentativa não conclui com outro modelo; "
+                              "refaça com o modelo da categoria" % (real_model, a["model"]))
         if tokens is not None:
             a["tokens_spent"] = tokens
         a["terminal"] = {"task_id": state["task_id"], "attempt_id": attempt_id, "status": status,
@@ -838,6 +861,7 @@ def main(argv=None):
     parser.add_argument("--retroativa", action="store_true")
     parser.add_argument("--modelo")
     parser.add_argument("--categoria")
+    parser.add_argument("--fora-da-categoria", default="")
     parser.add_argument("--contexto-tokens", type=int)
     parser.add_argument("--acima-do-limite", default="")
     parser.add_argument("--retoma")
@@ -865,7 +889,8 @@ def main(argv=None):
         elif cmd == "pending" and not args: pending(task)
         elif cmd == "attempt-start" and len(args) == 4:
             attempt_start(task, *args, model=ns.modelo, category=ns.categoria, context_tokens=ns.contexto_tokens,
-                          above_limit=ns.acima_do_limite, resume=ns.retoma, max_parallel=ns.max_paralelo)
+                          above_limit=ns.acima_do_limite, resume=ns.retoma, max_parallel=ns.max_paralelo,
+                          fora_da_categoria=ns.fora_da_categoria)
         elif cmd == "attempt-complete" and len(args) == 2:
             attempt_complete(task, *args, ns.artifact, ns.evidence, ns.modelo_real, ns.tokens)
         elif cmd == "attempt-ping" and len(args) == 1: attempt_ping(task, args[0])
