@@ -36,6 +36,12 @@ O RTK e o Context Mode foram estudados no mesmo levantamento, mas não inspirara
 | [ojuschugh1/sqz](https://github.com/ojuschugh1/sqz) | Apache-2.0 ou MIT | README do `main` lido em 2026-10-13 (versão mais recente não informada na página) | Estudado e não adotado (ver abaixo) |
 | [raoulbia-ai/claude-recall](https://github.com/raoulbia-ai/claude-recall) | MIT | README do `main` lido em 2026-10-13 | A ideia de tratar a correção do usuário como evidência para a evolução. O mecanismo não foi adotado (ver abaixo) |
 
+## Levantamento de 2026-12-16 (reforço do Resina e do adversário)
+
+| Projeto | Licença | Versão lida | O que inspirou |
+|---|---|---|---|
+| [elementalsouls/Claude-BugHunter](https://github.com/elementalsouls/Claude-BugHunter), de Sachin Sharma | código MIT; skills e docs CC BY 4.0 | README, `docs/skills.md`, `docs/architecture.md` e as skills `triage-validation`, `hunt-idor` e `hunt-business-logic` do `HEAD` lido em 2026-12-16 | No Resina: comparar a checagem entre caminhos irmãos, a ordem das camadas (autenticação antes do parser), as perguntas de abuso de regra de negócio (valor do cliente, idempotência, assinatura de webhook, marca escrita pelo cliente, revogação), a pergunta da cadeia ("que mudança de estado aceita o mesmo identificador?") e o portão do achado (no máximo 2 pré-condições, primitiva não é exploração). No adversário, os atores A e B no pre-mortem e o corte de hipótese sem primeiro passo. Ideias reescritas em português, sem trecho copiado; a parte ofensiva (recon de alvo vivo, payloads, relatório de bug bounty) ficou de fora. O próprio autor mediu as skills ligadas e desligadas em três desafios e teve o mesmo acerto, com mais custo ligadas: por isso entrou o método, em poucas linhas, e não o catálogo |
+
 ## Estudos e textos
 
 - Anthropic, *How we built our multi-agent research system*, 2025-06-13: multiagente gasta cerca de 15 vezes os tokens de um chat; tarefas acopladas, como boa parte das de código, paralelizam mal.

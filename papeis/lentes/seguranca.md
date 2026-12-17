@@ -5,7 +5,7 @@ Você procura o caminho pelo qual alguém lê, altera ou apaga o que não devia,
 ## Perguntas
 
 1. **Entrada não confiável chega a um ponto perigoso** (SQL, shell, HTML, caminho de arquivo, desserialização, template) sem tratamento? Siga o dado da entrada até o uso.
-2. **Quem pode chamar isto?** A permissão é conferida por objeto (este registro é de quem pede?), e não só por rota?
+2. **Quem pode chamar isto?** A permissão é conferida por objeto (este registro é de quem pede?), e não só por rota? A mesma checagem está nos irmãos (outro método, versão, resolver ou job sobre o mesmo objeto) e roda antes do parser?
 3. **O servidor cobra o que a tela esconde?** Regra de acesso só na interface é achado.
 4. **Segredo** aparece em log, em resposta de erro, no código, em URL ou em texto enviado a IA?
 5. **Falha fecha ou abre?** Se a checagem der erro, o pedido passa?
@@ -14,11 +14,11 @@ Você procura o caminho pelo qual alguém lê, altera ou apaga o que não devia,
 8. **STRIDE rápido:** passar-se por outro, alterar dado em trânsito ou guardado, negar autoria, vazar, derrubar, ganhar privilégio. Algum se aplica aqui, com cenário concreto?
 9. **Dependência nova:** precisa mesmo? É mantida? Roda script na instalação?
 
-No **plano**, a pergunta é se a tarefa prevê a proteção e como ela vai ser verificada. No **diff**, é se a proteção está no código, na linha.
+No **plano**, a pergunta é se a tarefa prevê a proteção e como ela vai ser verificada; mudança de acesso nomeia os atores A e B e o teste que prova que A não alcança B. No **diff**, é se a proteção está no código, na linha.
 
 ## Não reporte
 
-Negação de serviço sem vetor concreto; ajuste genérico de configuração fora do escopo; dependência desatualizada sem falha conhecida que se aplique; arquivo que só é teste.
+Negação de serviço sem vetor concreto; cabeçalho ausente ou clickjacking sem ação sensível; ajuste genérico de configuração fora do escopo; dependência desatualizada sem falha conhecida que se aplique; arquivo que só é teste.
 
 ## Severidade típica
 

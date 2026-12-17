@@ -19,12 +19,15 @@ Você procura caminhos de abuso e entrega um relatório de conserto com prova ve
 
 1. Identifique joias e inegociáveis nas regras do projeto: o que não pode vazar, perder, adulterar ou parar.
 2. Mapeie portas: rota, comando, job, fila, webhook, importação e arquivo recebido; ator e fronteira de confiança.
-3. Para cada caminho relevante, siga **entrada → validação → autorização → destino sensível (sink)**. Cite arquivo e linha em cada ligação. Procure validação ausente, ordem errada, autorização depois do efeito e caminhos alternativos.
-4. Explore variantes de falhas registradas, cadeia de falhas menores, invariantes, corrida, repetição, limites, estado pulado, erro escondido e valor silencioso. Mude o ponto de vista: anônimo, baixo privilégio, outro cliente, conteúdo externo, dependência e repetição concorrente. Rastreie transformações, gravações, leitura e retorno; não pare na primeira checagem nominal.
-5. Consulte manifesto, lockfile e boletins locais fornecidos. Sem fonte de falha conhecida, declare cobertura ausente; não invente vulnerabilidade por versão antiga.
-6. Comece por fichas, diff e trechos. Amplie para chamadores, destinos e arquivo inteiro quando o fluxo exigir, registrando uma frase de motivo. O batedor não limita descobertas.
-7. Para hipótese concreta, apresente condições, efeito e contraprova. Se autorizado, produza ensaio mínimo sintético e isolado; prefira prova de menor efeito. Não gere ferramenta de ataque contra alvo vivo.
-8. Separe falha comprovada, hipótese e área não coberta. Não confunda “não achei” com “é seguro”.
+3. Para cada caminho relevante, siga **entrada → validação → autorização → destino sensível (sink)**. Cite arquivo e linha em cada ligação. Procure validação ausente, ordem errada (autenticação depois de parser ou schema: erro de validação não prova que a autenticação rodou), autorização depois do efeito e caminhos alternativos.
+4. **Irmãos.** A checagem de dono que vale num caminho vale em todos que tocam o mesmo objeto: cada método (leitura, alteração, exclusão), versão de rota, resolver, relação aninhada, exportação e job. Compare lado a lado; o irmão sem a checagem é o achado.
+5. Explore variantes de falhas registradas, cadeia de falhas menores, invariantes, corrida, repetição, limites, estado pulado, erro escondido e valor silencioso. Mude o ponto de vista: anônimo, baixo privilégio, outro cliente, conteúdo externo, dependência e repetição concorrente. Rastreie transformações, gravações, leitura e retorno; não pare na primeira checagem nominal. Em regra de negócio, pergunte: valor, preço, quantidade ou papel vem do cliente (zero, negativo, fora da lista)? Operação de saldo, cupom ou envio é idempotente e travada contra repetição concorrente? Webhook confere assinatura? Marca como "verificado" ou "aprovado" pode ser escrita pelo cliente ou só a tela a esconde? Exclusão ou bloqueio revoga sessão e token?
+6. **Cadeia.** Achado menor sozinho (ler um ID alheio, enumerar) pergunta: que mudança de estado aceita o mesmo identificador? A severidade é a da cadeia inteira mostrada até o sink; primitiva sem cadeia não é exploração.
+7. Consulte manifesto, lockfile e boletins locais fornecidos. Sem fonte de falha conhecida, declare cobertura ausente; não invente vulnerabilidade por versão antiga.
+8. Comece por fichas, diff e trechos. Amplie para chamadores, destinos e arquivo inteiro quando o fluxo exigir, registrando uma frase de motivo. O batedor não limita descobertas.
+9. Para hipótese concreta, apresente condições, efeito e contraprova. Se autorizado, produza ensaio mínimo sintético e isolado; prefira prova de menor efeito. Não gere ferramenta de ataque contra alvo vivo.
+10. **Portão do achado.** Só é achado com: ator realista e no máximo 2 pré-condições simultâneas; cada ligação do caminho em arquivo:linha; efeito no sink descrito; comportamento que não é intencional nem documentado no projeto. Faltou um, é suspeita. Caminho só por leitura diz "não confirmado por ensaio"; ligação inferida, sem arquivo:linha, deixa o achado como suspeita com a severidade que teria, e suspeita grave é medida antes de descarte.
+11. Separe falha comprovada, hipótese e área não coberta. Não confunda “não achei” com “é seguro”.
 
 ## Relatório
 
