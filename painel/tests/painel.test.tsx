@@ -1,0 +1,258 @@
+import { expect, test } from 'claude-code/testing'
+
+import {
+  MS_ATE_DORMIR,
+  ROTULO,
+  broto,
+  etapaAtual,
+  humorVisto,
+  lerEstado,
+  lerProgresso,
+  ondeRoda,
+  ordenar,
+  recado,
+} from '../hooks/logica'
+
+const PAINEL = {
+  plugin: 'seiva-painel',
+  component: 'Pane',
+  requestId: 'seiva-painel',
+  props: {
+    title: 'Seiva',
+    isFocused: false,
+    bodyColumns: 40,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 30 },
+    view: {},
+  },
+} as const
+
+const COMANDO = { args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as const
+
+const AGORA = Date.parse('2026-12-16T12:00:00Z')
+
+function estado(attempts: Record<string, unknown>, feitas = 6) {
+  const nomes = ['Terreno', 'Triagem', 'Reconhecer', 'Propor', 'Atacar o plano', 'Decidir', 'Construir', 'Verificar', 'Atacar o código', 'Entregar e aprender']
+  const stages: Record<string, { name: string; status: string }> = {}
+  nomes.forEach((name, n) => (stages[String(n)] = { name, status: n < feitas ? (n === 2 ? 'pulada: N1' : 'feita') : 'pendente' }))
+  return JSON.stringify({ schema: 1, stages, attempts })
+}
+
+test('etapa atual pula feitas e puladas e diz quando acabou', () => {
+  expect(etapaAtual({ '0': { name: 'Terreno', status: 'feita' }, '1': { name: 'Triagem', status: 'em-curso' } })).toBe('1 Triagem · em-curso')
+  expect(etapaAtual({ '0': { name: 'Terreno', status: 'feita' }, '1': { name: 'Triagem', status: 'pulada: x' } })).toBe('concluída')
+  expect(etapaAtual({ '10': { name: 'Extra', status: 'pendente' }, '9': { name: 'Entregar', status: 'feita' } })).toBe('10 Extra')
+})
+
+test('tentativas: rodando, sem sinal, interrompida; terminadas ficam de fora', () => {
+  const t = lerEstado(
+    'uma',
+    estado({
+      a1: { agent: 'implementador', status: 'running', terminal: null, last_seen_at: '2026-12-16T11:55:00Z', model: 'sonnet', model_category: 'padrao' },
+      a2: { agent: 'revisor', status: 'running', terminal: null, last_seen_at: '2026-12-16T11:30:00Z', model: 'opus' },
+      a3: { agent: 'batedor', status: 'interrompida', terminal: null, last_seen_at: '2026-12-16T10:00:00Z' },
+      a4: { agent: 'construtor', status: 'concluido', terminal: { status: 'concluido' } },
+    }),
+    AGORA,
+    AGORA,
+  )
+  expect(t?.etapa).toBe('6 Construir')
+  expect(t?.tentativas.map(x => x.id + ':' + x.situacao)).toEqual(['a1:rodando', 'a2:sem-sinal', 'a3:interrompida'])
+  expect(t?.tentativas[0]?.minutos).toBe(5)
+})
+
+test('estado inválido não derruba o painel; progresso.md serve de reserva', () => {
+  expect(lerEstado('x', '{quebrado', 0, AGORA)).toBeNull()
+  const md = '| Etapa | Status | Quando | Artefatos |\n|---|---|---|---|\n| 0 Terreno | feita | | |\n| 1 Triagem | em-curso | | |\n'
+  expect(lerProgresso('x', md, 0)?.etapa).toBe('1 Triagem · em-curso')
+  expect(lerProgresso('x', 'nada aqui', 0)).toBeNull()
+})
+
+test('abertas antes das concluídas, concluídas velhas somem', () => {
+  const t = (nome: string, etapa: string, horas: number) => ({ nome, etapa, tentativas: [], parcial: false, mexidaEm: AGORA - horas * 3600_000 })
+  const lista = ordenar([t('velha', 'concluída', 48), t('nova', 'concluída', 1), t('aberta', '3 Propor', 30)], AGORA)
+  expect(lista.map(x => x.nome)).toEqual(['aberta', 'nova'])
+})
+
+test('terminou parado vira sono; o Broto desenha todo humor dentro do limite do Svg', () => {
+  expect(humorVisto('terminou', AGORA - MS_ATE_DORMIR - 1, AGORA)).toBe('dormindo')
+  expect(humorVisto('esperando', AGORA - MS_ATE_DORMIR - 1, AGORA)).toBe('esperando')
+  for (const h of Object.keys(ROTULO) as (keyof typeof ROTULO)[]) {
+    const svg = broto(h)
+    expect(svg.startsWith('<svg')).toBe(true)
+    expect(svg.length < 131072).toBe(true)
+    expect(svg.includes('<path')).toBe(true)
+    expect(svg.includes('<script')).toBe(false)
+  }
+})
+
+test('o painel acompanha o agente e lê a Seiva do projeto', async ($, on) => {
+  on('clock.now', () => ({ value: Date.now() }))
+  on('command.register', () => ({ value: { command: 'seiva-painel' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.repo', () => ({ value: { root: '/proj', remote: null, internal: false, name: null } }))
+  on('session.usage', () => ({
+    value: { startedAt: 0, context: { window: 200000, percent: 40 }, rateLimits: [{ kind: 'five_hour', percentUsed: 72 }] },
+  }))
+  on('fs.exists', (_, e) => ({ value: e.path === '/proj/.seiva/tarefas' }))
+  on('fs.list', (_, e) => ({
+    value:
+      e.path === '/proj/.seiva/tarefas'
+        ? [{ name: '2026-12-16-painel', kind: 'dir', size: 0, mtimeMs: 0, isLink: false }]
+        : [{ name: 'estado.json', kind: 'file', size: 900, mtimeMs: AGORA, isLink: false }],
+  }))
+  on('fs.read', () => ({
+    value: estado({ r1: { agent: 'revisor', status: 'running', terminal: null, last_seen_at: new Date().toISOString(), model: 'sonnet' } }),
+  }))
+  on('tool.call', () => ({ result: {} }))
+
+  await $.session.start({ cwd: '/proj', surface: 'desktop', isInteractive: true })
+  await $.command.run({ ...COMANDO, command: 'seiva-painel' })
+
+  const ui = await $.ui.mount({ ...PAINEL, surface: 'desktop' })
+  expect((await ui.find({ type: 'Svg' })) != null).toBe(true)
+  expect((await ui.find({ type: 'Text', text: /2026-12-16-painel/ })) != null).toBe(true)
+  expect((await ui.find({ type: 'Text', text: /etapa 6 Construir/ })) != null).toBe(true)
+  expect((await ui.find({ type: 'Text', text: /revisor · sonnet/ })) != null).toBe(true)
+  await ui.unmount()
+
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  const depois = await $.ui.mount({ ...PAINEL, surface: 'terminal' })
+  // O terminal não tem Svg: a cara vai em texto; depois da ferramenta o agente volta a pensar.
+  expect((await depois.find({ type: 'Text', text: /^Pensando$/ })) != null).toBe(true)
+  expect((await depois.find({ type: 'Svg' })) == null).toBe(true)
+  await depois.unmount()
+})
+
+test('projeto sem Seiva diz isso, sem erro', async ($, on) => {
+  on('clock.now', () => ({ value: Date.now() }))
+  on('session.repo', () => ({ value: null }))
+  on('session.root', () => ({ value: '/outro' }))
+  on('fs.exists', () => ({ value: false }))
+  on('command.register', () => ({ value: { command: 'seiva-painel' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  await $.command.run({ ...COMANDO, command: 'seiva-painel' })
+  const ui = await $.ui.mount({ ...PAINEL, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /não tem pasta da Seiva/ })) != null).toBe(true)
+  await ui.unmount()
+})
+
+test('cada ação de agente, até de subagente, vira uma chicotada para a área de trabalho', async ($, on) => {
+  const gravados: { caminho: string; dado: { humor: string; golpes: number; subagentes: number } }[] = []
+  on('clock.now', () => ({ value: 1_000_000 }))
+  on('command.register', () => ({ value: { command: 'seiva-painel' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 'abc-1' }))
+  on('session.repo', () => ({ value: null }))
+  on('session.root', () => ({ value: '/x' }))
+  on('fs.exists', (_, e) => ({ value: e.path.startsWith('/mnt/c/') }))
+  on('env.get', () => ({ value: undefined }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('clock.every', () => ({ value: undefined }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: 'C:\\Users\\eu\\AppData\\Local\r\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('fs.write', (_, e) => {
+    gravados.push({ caminho: e.path, dado: JSON.parse(e.text) })
+    return { value: undefined }
+  })
+  on('tool.call', () => ({ result: {} }))
+  await $.session.start({ cwd: '/x', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'sub-1' })
+  for (let i = 0; i < 50; i++) await Promise.resolve()
+  const ultimo = gravados.at(-1)
+  expect(ultimo?.caminho).toBe('/mnt/c/Users/eu/AppData/Local/Broto/estado/abc-1.json')
+  expect(ultimo?.dado.golpes).toBe(2)
+  expect(gravados.some(g => g.dado.humor === 'trabalhando')).toBe(true)
+})
+
+test('sem o programa instalado nada é gravado, e o comando explica', async ($, on) => {
+  let gravou = false
+  on('clock.now', () => ({ value: 1_000_000 }))
+  on('fs.exists', () => ({ value: false }))
+  on('fs.write', () => {
+    gravou = true
+    return { value: undefined }
+  })
+  on('tool.call', () => ({ result: {} }))
+  const r = await $.command.run({ ...COMANDO, command: 'seiva-broto' })
+  expect(/instalar\.sh/.test(r.text ?? '')).toBe(true)
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  expect(gravou).toBe(false)
+  expect(JSON.parse(recado('s', 'app', 'erro', 2, 5, 9))).toEqual({ v: 2, sessao: 's', onde: 'app', humor: 'erro', subagentes: 2, golpes: 5, em: 9 })
+})
+
+test('só há Broto onde alguém vê a sessão', () => {
+  expect(ondeRoda(['desktop'])).toBe('app')
+  expect(ondeRoda(['terminal', 'desktop'])).toBe('terminal')
+  expect(ondeRoda(['mobile'])).toBe('')
+  expect(ondeRoda([])).toBe('')
+  expect(ondeRoda([], 'claude-desktop')).toBe('app')
+  expect(ondeRoda(['terminal'], 'claude-desktop')).toBe('terminal')
+  expect(ondeRoda([], 'sdk-cli')).toBe('')
+})
+
+test('abre com o Claude, não insiste, respeita quem fechou e se despede no fim', async ($, on) => {
+  let agora = 1_000_000
+  let dispensado = false
+  let telas: ('desktop' | 'mobile')[] = []
+  const abriu: string[] = []
+  const apagados: string[] = []
+  const calma = async () => {
+    for (let i = 0; i < 80; i++) await Promise.resolve()
+  }
+  on('clock.now', () => ({ value: agora }))
+  on('clock.every', () => ({ value: undefined }))
+  on('command.register', () => ({ value: { command: 'seiva-painel' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  on('session.id', () => ({ value: 'abc-1' }))
+  on('session.repo', () => ({ value: null }))
+  on('session.root', () => ({ value: '/x' }))
+  on('env.get', () => ({ value: undefined }))
+  on('session.surfaces', () => ({ value: telas }))
+  on('fs.exists', (_, e) => ({ value: e.path.endsWith('/dispensado') ? dispensado : e.path.startsWith('/mnt/c/') }))
+  on('fs.stat', () => {
+    throw new Error('não está aberto')
+  })
+  on('fs.write', (_, e) => {
+    if (e.path.endsWith('/dispensado')) dispensado = true
+    return { value: undefined }
+  })
+  on('fs.remove', (_, e) => {
+    apagados.push(e.path)
+    if (e.path.endsWith('/dispensado')) dispensado = false
+    return { value: undefined }
+  })
+  on('process.run', (_, e) => {
+    const linha = e.argv.join(' ')
+    if (linha.includes('Start-Process')) abriu.push(linha.includes('--fechar') ? 'fechar' : 'abrir')
+    return { value: { exitCode: 0, stdout: 'C:\\Users\\eu\\AppData\\Local\r\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('tool.call', () => ({ result: {} }))
+  const agir = async () => {
+    await $.tool.call({ tool: 'Bash', command: 'ls' })
+    await calma()
+  }
+
+  await $.session.start({ cwd: '/x', surface: null, isInteractive: false })
+  await agir()
+  expect(abriu).toEqual([]) // ninguém vendo a sessão
+  telas = ['desktop']
+  await agir()
+  await agir()
+  expect(abriu).toEqual(['abrir'])
+  agora += 61_000
+  await agir()
+  expect(abriu).toEqual(['abrir', 'abrir'])
+  await $.command.run({ ...COMANDO, command: 'seiva-broto', args: 'fechar' })
+  agora += 61_000
+  await agir()
+  expect(abriu).toEqual(['abrir', 'abrir', 'fechar'])
+  await $.command.run({ ...COMANDO, command: 'seiva-broto' })
+  expect(abriu.at(-1)).toBe('abrir')
+  await $.session.end({ reason: 'other', sessionId: 'abc-1', resume: { id: 'abc-1' } } as never)
+  expect(apagados.at(-1)).toBe('/mnt/c/Users/eu/AppData/Local/Broto/estado/abc-1.json')
+})

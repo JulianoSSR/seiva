@@ -1,0 +1,12 @@
+{
+  "name": "seiva-painel",
+  "version": "0.1.0",
+  "description": "Painel ao lado da conversa: o Broto mostra o que o agente está fazendo, e o painel lista as tarefas e tentativas da Seiva e o uso da conta",
+  "author": {
+    "name": "JulianoSSR",
+    "url": "https://github.com/JulianoSSR"
+  },
+  "homepage": "https://github.com/JulianoSSR/seiva/tree/main/painel",
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

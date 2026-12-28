@@ -3,3 +3,7 @@
 .claude/seiva/
 __pycache__/
 *.pyc
+
+# Tipos que o Claude Code grava ao carregar o painel
+painel/.claude-plugin/types/
+painel/tsconfig.json

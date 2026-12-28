@@ -95,6 +95,8 @@ Em outras ferramentas, use o diretório de skills do próprio ambiente. O núcle
 
 Requisitos: `git`, `bash` e Python 3 (só biblioteca padrão). Os scripts de estado usam `fcntl`: Linux ou macOS; no Windows, WSL.
 
+Opcional: o [painel da Seiva](painel/README.md) (`/plugin install seiva-painel@seiva`) põe ao lado da conversa o Broto, que mostra o que o agente está fazendo, e as tarefas e tentativas da Seiva. É um plugin à parte: a skill funciona igual sem ele.
+
 ## Primeira tarefa
 
 ```text

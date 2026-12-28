@@ -1,0 +1,16 @@
+{
+  "name": "broto-area-de-trabalho",
+  "productName": "Broto",
+  "version": "0.1.0",
+  "private": true,
+  "description": "O Broto da Seiva andando por cima da área de trabalho do Windows",
+  "license": "MIT",
+  "main": "principal.cjs",
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {
+    "electron": "45.8.2",
+    "koffi": "3.5.1"
+  }
+}
