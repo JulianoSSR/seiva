@@ -181,8 +181,11 @@ def restaurar(raiz, nome, trabalho):
         raise
     for n in DO_TRABALHO:
         guardado = raiz / memoria.PASTA / "trabalho" / n
-        if guardado.is_file() and not (trabalho / n).exists():
+        if not guardado.is_file():
+            continue
+        if not (trabalho / n).exists():
             shutil.copyfile(guardado, trabalho / n)
+        if (trabalho / n).read_bytes() == guardado.read_bytes():
             (trabalho / (ELO + "-" + n)).write_text(digesto(guardado.read_bytes()))
     print("RESTAURADA " + str(destino))
     if cortadas:
@@ -219,7 +222,10 @@ def conferir(raiz, trabalho):
         local, copia = Path(trabalho) / nome, raiz / memoria.PASTA / "trabalho" / nome
         if local.is_file() and (not copia.is_file() or local.read_bytes() != copia.read_bytes()):
             perdas.append(nome + " difere da cópia")
-    ignorados = (git(raiz, "ls-files", "-oi", "--exclude-standard", "--", memoria.PASTA) or "").splitlines()
+    ignorados = git(raiz, "-c", "core.quotepath=off", "ls-files", "-oi", "--exclude-standard", "--", memoria.PASTA)
+    if ignorados is None:
+        perdas.append("o git não respondeu em %s: não dá para saber o que está salvo" % raiz)
+    ignorados = (ignorados or "").splitlines()
     if ignorados:
         perdas.append("%d arquivo(s) da cópia que o git ignora (git add -f): %s" % (len(ignorados), ", ".join(ignorados[:5])))
     if guardadas.is_dir():

@@ -639,7 +639,8 @@ def session_tokens(sid):
     if not found:
         return None
     last = None
-    with found[0].open(encoding="utf-8", errors="replace") as f:
+    # Sessão retomada em outra pasta deixa um registro em cada uma: vale o mexido por último.
+    with max(found, key=lambda p: p.stat().st_mtime).open(encoding="utf-8", errors="replace") as f:
         for line in f:
             if '"usage"' not in line:
                 continue
@@ -667,6 +668,15 @@ def handoff(task, percent=None, window=None):
         raise Invalid("percentual fora de 0 a 100: confira a janela informada")
     with lock(task / ".estado.lock"):
         state = readstate(task)
+        order = "/seiva retomar " + str(task)
+        mine = next((h for h in state.get("handoffs", []) if sid and h["session"] == sid), None)
+        if mine:
+            # Vale também com o contexto menor, depois de compactar: a tarefa já é da sessão nova.
+            print("TROCAR · esta sessão já passou a tarefa adiante: não edite aqui; ela segue na sessão nova:\n" + order)
+            if dt.datetime.fromisoformat(state["updated_at"]) > dt.datetime.fromisoformat(mine["at"]) + dt.timedelta(seconds=1):
+                print("AVISO: o estado mudou depois da troca. Se foi esta sessão, a pedido da pessoa, espere os agentes e "
+                      "atualize contexto-tarefa.md antes de abrir outra")
+            return 3
         if percent < HANDOFF_PERCENT:
             print("SEGUE · contexto em %d%% (troca em %d%%)" % (percent, HANDOFF_PERCENT))
             return 0
@@ -678,17 +688,16 @@ def handoff(task, percent=None, window=None):
         action = found.group(1).strip() if found else ""
         if not action or action.startswith("<"):
             raise Invalid("contexto em %d%%: escreva a Próxima ação em contexto-tarefa.md antes de trocar" % percent)
-        if re.match(r"(?i)nenhuma\b", action):
+        if re.fullmatch(r"(?i)(?:[-*] )?nenhuma(?: próxima ação)?\.?", action):
             print("FECHA AQUI · contexto em %d%%, sem próxima ação: entregue nesta sessão" % percent)
             return 0
-        passed = state.setdefault("handoffs", [])
-        if not any(h["session"] == sid for h in passed):
-            if ctx.stat().st_mtime + 1 < dt.datetime.fromisoformat(state["updated_at"]).timestamp():
-                raise Invalid("contexto em %d%%: contexto-tarefa.md é mais velho que o estado; atualize antes de trocar" % percent)
-            passed.append({"session": sid, "at": now(), "percent": round(percent)})
+        if ctx.stat().st_mtime + 1 < dt.datetime.fromisoformat(state["updated_at"]).timestamp():
+            raise Invalid("contexto em %d%%: contexto-tarefa.md é mais velho que o estado; atualize antes de trocar" % percent)
+        if sid:  # sem identificador não há como reconhecer a sessão depois
+            state.setdefault("handoffs", []).append({"session": sid, "at": now(), "percent": round(percent)})
             save(task, state)
         print("TROCAR · contexto em %d%% · abra a sessão nova com este pedido e pare de editar aqui:" % percent)
-        print("/seiva retomar " + str(task))
+        print(order)
         print("Rode progresso.sh conferir, leia contexto-tarefa.md e siga a Próxima ação. As autorizações registradas valem; "
               "não releia o que o contexto já resume.")
         return 3

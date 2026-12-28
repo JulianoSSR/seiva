@@ -289,6 +289,36 @@ class Nuvem(Base):
             n.guardar(self.repo, self.tarefa)
         self.assertEqual("novo da outra máquina\n", copia.read_text())
 
+    def test_perfil_igual_ao_restaurar_conta_como_visto(self):
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        outro = self.viajar()
+        (outro / ".seiva").mkdir()
+        perfil = outro / ".seiva/perfil.md"
+        perfil.write_text("perfil\n")
+        self.quieto(n.restaurar, outro, self.tarefa.name, outro / ".seiva")
+        perfil.write_text("editado aqui\n")
+        self.quieto(n.guardar, outro, outro / ".seiva/tarefas" / self.tarefa.name)
+        self.assertEqual("editado aqui\n", (outro / m.PASTA / "trabalho/perfil.md").read_text())
+
+    def test_perfil_diferente_ao_restaurar_nao_conta_como_visto(self):
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        outro = self.viajar()
+        (outro / ".seiva").mkdir()
+        (outro / ".seiva/perfil.md").write_text("outro\n")
+        self.quieto(n.restaurar, outro, self.tarefa.name, outro / ".seiva")
+        with self.assertRaisesRegex(m.Invalid, "perfil.md guardado mudou"):
+            n.guardar(outro, outro / ".seiva/tarefas" / self.tarefa.name)
+
+    def test_conferir_mostra_acento_e_acusa_git_que_falha(self):
+        (self.repo / ".gitignore").write_text(".seiva/\n*.log\n")
+        (self.tarefa / "saída.log").write_text("ok\n")
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        self.assertIn("saída.log", self.quieto(n.conferir, self.repo, self.repo / ".seiva"))
+        (self.repo / ".git").rename(self.temp / "git-fora")
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_REMOTE": "true"}):
+            self.assertIn("git não respondeu", self.quieto(n.conferir, self.repo, self.repo / ".seiva"))
+        self.assertEqual(1, self.valor)
+
     def test_caminho_absoluto_continua_provado_na_outra_maquina(self):
         self.quieto(e.mark, self.tarefa, "3", "feita", [str(self.tarefa / "plano.md")], evidence="teste")
         self.quieto(n.guardar, self.repo, self.tarefa)
@@ -362,6 +392,40 @@ class Troca(Base):
             self.tentativa("a")
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "s2"}):
             self.tentativa("a")
+
+    def test_sessao_que_ja_passou_nao_volta_a_seguir(self):
+        self.contexto("construir T2")
+        self.quieto(e.handoff, self.tarefa, 60)
+        saida = self.quieto(e.handoff, self.tarefa, 20)  # compactou: continua fora da tarefa
+        self.assertEqual(3, self.valor)
+        self.assertNotIn("SEGUE", saida)
+        self.assertNotIn("AVISO", saida)
+        estado = e.readstate(self.tarefa)
+        estado["handoffs"][0]["at"] = "2026-01-01T00:00:00+00:00"
+        e.jsonwrite(self.tarefa / "estado.json", estado)
+        self.assertIn("AVISO: o estado mudou", self.quieto(e.handoff, self.tarefa, 60))
+
+    def test_sem_identificador_confere_o_contexto_toda_vez(self):
+        self.contexto("construir T2")
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": ""}):
+            for _ in range(2):
+                self.quieto(e.handoff, self.tarefa, 60)
+                self.assertEqual(3, self.valor)
+            os.utime(self.tarefa / "contexto-tarefa.md", (1, 1))
+            with self.assertRaisesRegex(e.Invalid, "mais velho"):
+                e.handoff(self.tarefa, 60)
+
+    def test_acao_que_comeca_com_nenhuma_nao_fecha(self):
+        self.contexto("Nenhuma decisão falta: construir T2")
+        self.assertIn("TROCAR", self.quieto(e.handoff, self.tarefa, 60))
+
+    def test_registro_em_duas_pastas_vale_o_mais_novo(self):
+        for pasta, tokens, quando in (("a", 10, 1), ("b", 150000, 900), ("c", 20, 2)):
+            arquivo = self.casa / ".claude/projects" / pasta / "s1.jsonl"
+            arquivo.parent.mkdir(parents=True)
+            arquivo.write_text(json.dumps({"type": "assistant", "message": {"model": "x", "usage": {"input_tokens": tokens}}}))
+            os.utime(arquivo, (quando, quando))
+        self.assertEqual(150000, e.session_tokens("s1"))
 
     def test_nao_troca_sem_proxima_acao_com_agente_rodando_ou_contexto_velho(self):
         for acao in ("", "<Até 3 linhas>"):

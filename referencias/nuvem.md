@@ -24,7 +24,7 @@ python3 <skill>/scripts/nuvem.py guardar <pasta-de-trabalho>/tarefas/<tarefa>
 2. **Fim de etapa e antes de pergunta ao usuário.** `guardar`. A máquina para quando a sessão fica ociosa e depois pode ser reciclada.
 3. **Parada.** `conferir` lista o que se perde. Na nuvem, sai com código 1 enquanto houver perda.
 
-Os scripts não fazem commit nem push. Se o projeto proíbe commit pelo agente, na nuvem isso é uma decisão da pessoa: autorizar commit e push só na branch da sessão, ou aceitar que o trabalho não sobrevive. Pergunte antes de começar a construir, não no fim.
+Os scripts não fazem commit nem push. Se o projeto proíbe commit pelo agente, na nuvem isso é uma decisão da pessoa: autorizar commit e push só na branch da sessão, ou aceitar que o trabalho não sobrevive. Pergunte antes de começar a construir, não no fim. A liberação precisa estar nas regras versionadas do projeto (`CLAUDE.md`): a sessão na nuvem não vê a conversa nem a memória da máquina local. Se a regra diz que só a pessoa a edita, entregue o texto pronto e não edite.
 
 O plano e a janela de uso são os mesmos da máquina local: sessão na nuvem em paralelo gasta da mesma conta.
 
