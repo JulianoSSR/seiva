@@ -35,6 +35,7 @@ Etapa de agente exige --attempt com terminal concluído válido e hashes dos art
 bash scripts/progresso.sh <pasta-de-trabalho> pendentes
 bash scripts/progresso.sh <tarefa> conferir
 bash scripts/progresso.sh <tarefa> marcar <etapa> feita <artefatos> --attempt <id>
+bash scripts/progresso.sh <tarefa> marcar 4 feita adversario.md dados.md --attempt <id-1> --attempt <id-2>   # revisores em paralelo
 bash scripts/progresso.sh <tarefa> marcar 7 feita provas.txt --evidence 'comando executado: exit 0, resultado em provas.txt'
 ```
 
@@ -65,7 +66,7 @@ Registro `running` não prova processo vivo. Ao retomar, rode `attempt-sweep` an
 
 ### Contexto, modelo e paralelismo
 
-`attempt-start` exige `--categoria` (rapido, padrao, forte, profundo; `script` é recusada porque não abre agente). Sem `--modelo`, grava o modelo da categoria; com ele, aceita alias ou ID (`sonnet`, `claude-sonnet-5-5`) e recusa modelo de outra categoria sem `--fora-da-categoria 'motivo'` (ver [modelos](modelos.md)). Aceita também `--contexto-tokens` (tamanho do que o agente herda; ausente fica registrado como não informado). Pacote mais contexto acima de 150 mil tokens recusa o disparo: divida a tarefa ou grave o contexto curto e abra outra sessão; `--acima-do-limite 'motivo'` autoriza e fica registrado. Mais de 3 tentativas `running` ao mesmo tempo recusam (`--max-paralelo` muda, com motivo). O tamanho do pacote é estimado por bytes, não é contagem oficial.
+`attempt-start` exige `--categoria` (rapido, padrao, forte, profundo; `script` é recusada porque não abre agente). Sem `--modelo`, grava o modelo da categoria; com ele, aceita alias ou ID (`sonnet`, `claude-sonnet-5-6`) e recusa modelo de outra categoria sem `--fora-da-categoria 'motivo'` (ver [modelos](modelos.md)). Aceita também `--contexto-tokens` (tamanho do que o agente herda; ausente fica registrado como não informado). Pacote mais contexto acima de 150 mil tokens recusa o disparo: divida a tarefa ou grave o contexto curto e abra outra sessão; `--acima-do-limite 'motivo'` autoriza e fica registrado. Mais de 3 tentativas `running` ao mesmo tempo recusam (`--max-paralelo` muda, com motivo). O tamanho do pacote é estimado por bytes, não é contagem oficial.
 
 ### Medição da tarefa
 
@@ -77,6 +78,8 @@ python3 scripts/estado_tarefa.py usage depois <tarefa> --fonte '/usage da sessã
 O `depois` calcula a diferença só dos campos medidos nos dois lados e imprime a linha `FECHAMENTO` para o registro. A fonte é obrigatória. O `/usage` da sessão inclui outras tarefas se a sessão não foi exclusiva; diga isso na linha.
 
 Uma leva interrompida é retomada por **tentativas válidas**, não pela presença de relatórios. Reutilize terminais verificados; redispare apenas a tentativa sem conclusão válida, com novo ID quando necessário. Resultado tardio da tentativa antiga não conclui a nova.
+
+Tarefa que muda de máquina usa `nuvem.py guardar` e `restaurar` ([nuvem](nuvem.md)).
 
 ## Migração e parada limpa
 

@@ -20,6 +20,11 @@ fi
 base=$1
 slug=$2
 
+# A data entra sozinha no nome; slug que já veio com ela perde a repetida (2026-12-06-2026-12-06-x).
+case "$slug" in
+  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-?*) slug=${slug#????-??-??-} ;;
+esac
+
 case "$slug" in
   *[!a-z0-9-]* | '' | -* )
     echo "slug inválido: use só letras minúsculas, números e hífen (ex.: bug-088-errors)" >&2

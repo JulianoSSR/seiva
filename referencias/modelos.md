@@ -6,15 +6,15 @@ A categoria descreve a capacidade que a atividade exige. Cada categoria tem **um
 |---|---|---|---|
 | `script` | contagem, hash, diff, teste, extração e validação determinística | nenhum: comando direto, sem agente | — |
 | `rapido` | localização, extração curta e premissa mensurável | `haiku` / `claude-haiku-5-5` | `low` |
-| `padrao` | implementação delimitada, teste, plano e revisão N2 | `sonnet` / `claude-sonnet-5-5` | `medium` |
-| `forte` | plano e lentes N3, implementação delicada | `opus` / `claude-opus-5-5` | `high` |
+| `padrao` | implementação delimitada, teste, plano e revisão N2 | `sonnet` / `claude-sonnet-5-6` | `medium` |
+| `forte` | plano e lentes N3, implementação delicada | `opus` / `claude-opus-5-6` | `high` |
 | `profundo` | adversário N3, arquitetura e defeito persistente | `fable` / `claude-fable-5-2` | `xhigh` |
 
 `max` não entra na tabela: só se o usuário pedir por tarefa. O esforço é a segunda metade da categoria: o modelo define a capacidade, o esforço define quanto ela pensa antes de responder.
 
 ## Modelo da sessão não é padrão
 
-O modelo selecionado na sessão (Sonnet, Opus ou Fable) **nunca** é herdado por agente. Cada disparo passa `model` com o alias da categoria, e o registro da tentativa grava a categoria antes da execução. `estado_tarefa.py attempt-start` recusa sem `--categoria`, recusa `script` (vira comando) e recusa modelo diferente do da categoria, salvo `--fora-da-categoria 'motivo'`, que fica registrado. Ao concluir, se o modelo real declarado não é da mesma família do registrado (alias e ID valem igual: `sonnet` = `claude-sonnet-5-5`), a tentativa não conclui com ele.
+O modelo selecionado na sessão (Sonnet, Opus ou Fable) **nunca** é herdado por agente. Cada disparo passa `model` com o alias da categoria, e o registro da tentativa grava a categoria antes da execução. `estado_tarefa.py attempt-start` recusa sem `--categoria`, recusa `script` (vira comando) e recusa modelo diferente do da categoria, salvo `--fora-da-categoria 'motivo'`, que fica registrado. Ao concluir, se o modelo real declarado não é da mesma família do registrado (alias e ID valem igual: `sonnet` = `claude-sonnet-5-6`), a tentativa não conclui com ele.
 
 Subir de categoria exige evidência de que a menor não dá conta (falha de critério, não preferência). Descer exige que o critério continue verificado. A escolha entre Haiku, Sonnet, Opus e Fable fica com a atividade, não com a sessão.
 
@@ -32,6 +32,21 @@ O Fable exige cobrança extra na conta, por isso pode não estar disponível em 
 - Quando o Fable voltar, a categoria `profundo` é conferida de novo antes de dar a tarefa por encerrada.
 
 Isso não muda a tabela: `profundo` continua Fable. A indisponibilidade é do dia, não permanente.
+
+## Teto de gasto por agente
+
+| Categoria | Teto inicial (tokens) |
+|---|---|
+| `rapido` | 60 mil |
+| `padrao` | 160 mil |
+| `forte` | 220 mil |
+| `profundo` | 260 mil |
+
+São valores de partida: o de `padrao` vem de agentes do ciclo-arboris que gastaram de 114 a 160 mil em dezembro de 2026; os outros são estimativa. `--teto-tokens` aperta ou alarga por tentativa.
+
+O teto vai escrito no pacote. Ao concluir, `attempt-complete --tokens N` compara. Acima dele, o resultado válido é aproveitado, porque jogá-lo fora gastaria de novo, mas o próximo disparo da mesma categoria na tarefa fica recusado até `--correcao-gasto 'o que cortou do pacote'`. O agente não guarda memória entre disparos, então a cobrança recai sobre quem monta o pacote. `conferir` soma o gasto por modelo e mostra as tentativas sem medida, que escapam da trava.
+
+Teto não justifica pular revisão nem rebaixar categoria: agente que chega perto devolve `parcial`.
 
 ## O que otimizar
 

@@ -21,7 +21,7 @@ metadata:
 ## Regras do núcleo
 
 1. **O projeto manda**, respeitadas as instruções da plataforma. Leia as regras atuais, preserve edições concorrentes e cumpra as aprovações já exigidas; autorização existente continua valendo.
-2. **Otimize o trabalho completo.** Conte orquestrador, agentes, cache, tentativas interrompidas, revisão e retomada. Menor preço por token não implica menos tokens nem menor custo final.
+2. **Otimize o trabalho completo.** Conte orquestrador, agentes, cache, tentativas interrompidas, revisão e retomada. Menor preço por token não implica menos tokens nem menor custo final. Cada agente tem teto de tokens; quem passa trava o próximo disparo da categoria até o pacote ser corrigido ([modelos](referencias/modelos.md)).
 3. **Comando para o mecânico.** Contar, extrair, calcular hash, montar diff e rodar verificação não exigem julgamento de modelo.
 4. **Capacidade antes de preço.** Categoria vem da tarefa. Indisponibilidade ou saldo baixo não autorizam rebaixar trabalho sensível.
 5. **Quem constrói não aprova.** Outra instância revisa com contexto limpo; informe o nível real de independência e a limitação do ambiente.
@@ -50,11 +50,11 @@ metadata:
 
 ### 0 · Terreno
 
-Confirme caminho, HEAD, árvore e diffs antes de editar. Leia instruções, memória e documentos canônicos atuais. O [perfil](moldes/perfil.md) cita origem das regras; impressão das fontes permite atualizar só o que mudou. Mostre alterações de L, P, V e E quando o protocolo exigir. Não configure git global para contornar ownership.
+Confirme caminho, HEAD, árvore e diffs antes de editar. Leia instruções, memória e documentos canônicos atuais. O [perfil](moldes/perfil.md) cita origem das regras; impressão das fontes permite atualizar só o que mudou. Mostre alterações de L, P, V e E quando o protocolo exigir. Não configure git global para contornar ownership. Com `.seiva-memoria/`, comece por `memoria.py inicio`; na nuvem ou em tarefa que troca de máquina, siga [nuvem](referencias/nuvem.md).
 
 Execução fica em pasta privada ignorada pelo git: `.claude/seiva/` se já ignorada, ou `.seiva/` com exclusão local autorizada. Sem exclusão, use diretório privado externo e registre o caminho. Documentação e exemplos sanitizados são versionáveis. Preserve `julianossr.md` e `aprendizado.md` existentes; não publique seu conteúdo.
 
-Detecte capacidades de agentes, contexto limpo, modelos, ferramentas, isolamento e medição. Carregue apenas o adaptador necessário: [harness](referencias/harness.md). Não crie agentes globais para compensar recurso ausente.
+Detecte capacidades de agentes, contexto limpo, modelos, ferramentas, isolamento e medição. Carregue apenas o adaptador necessário: [harness](referencias/harness.md); uso da conta, navegador e rotinas em [ferramentas](referencias/ferramentas.md). Não crie agentes globais para compensar recurso ausente.
 
 Em retomada, siga [retomada](referencias/retomada.md): localizar tarefa, ler contexto e conferir estado antes de qualquer redisparo; o `conferir` já varre e marca como interrompida a tentativa sem sinal.
 
@@ -92,7 +92,7 @@ O [implementador](papeis/implementador.md) recebe tarefa, arquivos exclusivos e 
 
 ### 7 · Verificar
 
-O [verificador](papeis/verificador.md) é outra instância; em N3, outro modelo conforme capacidade e protocolo. Confere critérios, riscos e se uma regressão seria detectada. Distingue passou, falhou e não exercitado. Falha volta com evidência dentro do teto; esgotamento interrompe.
+O [verificador](papeis/verificador.md) é outra instância; em N3, outro modelo conforme capacidade e protocolo. Confere critérios, riscos e se uma regressão seria detectada. Distingue passou, falhou e não exercitado; tela se confere no navegador quando houver acesso de teste. Falha volta com evidência dentro do teto; esgotamento interrompe.
 
 ### 8 · Atacar o código
 
@@ -106,7 +106,7 @@ Recalcule lentes pelo diff. N1 tem revisor; N2, adversário e lente de sinal nov
 
 Atualize os registros canônicos e respeite o protocolo de entrega, commit e publicação do projeto. Informe mudança, prova, pendências, limitações, decisões e independência. Achado grave aceito precisa de responsável, escopo, motivo e autorização válida; inegociável não admite aceite.
 
-Meça pela fonte disponível com intervalo da tarefa, incluindo tentativas: grave o `/usage` antes e depois (`estado_tarefa.py usage antes|depois --fonte`), com entrada, saída e leitura de cache separadas e o modelo, e leve a linha de fechamento ao registro para comparar com a tarefa seguinte. Com `medir.sh`, confirme suporte e atribuição antes de usar números; ele separa os papéis pela descrição de cada agente, que começa pelo papel (`Construtor: ...`). Registre a tarefa em `ajustes.py tarefa` e leve a linha de `ajustes.py mostrar` à resposta. Registre aprendizado local em `julianossr.md`, sem expor dados privados. Conteúdo público deriva apenas de avaliação sanitizada.
+Meça pela fonte disponível com intervalo da tarefa, incluindo tentativas: grave o `/usage` antes e depois (`estado_tarefa.py usage antes|depois --fonte`), com entrada, saída e leitura de cache separadas e o modelo, e leve a linha de fechamento ao registro para comparar com a tarefa seguinte. Com `medir.sh`, confirme suporte e atribuição antes de usar números; ele separa os papéis pela descrição de cada agente, que começa pelo papel (`Construtor: ...`). Registre a tarefa em `ajustes.py tarefa` e leve a linha de `ajustes.py mostrar` à resposta. Registre aprendizado local em `julianossr.md`, sem expor dados privados, e o que outra sessão precisa saber em `memoria.py salvar`. Conteúdo público deriva apenas de avaliação sanitizada.
 
 ## Comunicação e aprendizado local
 
@@ -123,6 +123,6 @@ Antes da leva, grave pacote, tentativa e próxima ação, com categoria e modelo
 ## Referências sob demanda
 
 - [Terreno](referencias/terreno.md), [triagem](referencias/triagem.md), [modelos](referencias/modelos.md).
-- [Contratos](referencias/contratos.md), [revisão](referencias/revisao.md), [harness](referencias/harness.md).
+- [Nuvem e memória](referencias/nuvem.md), [ferramentas do Claude](referencias/ferramentas.md), [contratos](referencias/contratos.md), [revisão](referencias/revisao.md), [harness](referencias/harness.md).
 - [Ajustes locais](referencias/ajustes-locais.md), [retomada](referencias/retomada.md), [evolução](referencias/evolucao.md), [avaliações](docs/AVALIACOES.md).
 - `papeis/` e `moldes/`: só o papel e o molde necessários à etapa.

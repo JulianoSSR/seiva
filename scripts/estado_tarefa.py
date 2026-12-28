@@ -31,9 +31,11 @@ CATEGORIES = {"script", "rapido", "padrao", "forte", "profundo"}
 MODELO_DA_CATEGORIA = {"rapido": "haiku", "padrao": "sonnet", "forte": "opus", "profundo": "fable"}
 # Esforço da categoria (valores do parâmetro effort do Agent). Espelha referencias/modelos.md.
 ESFORCO_DA_CATEGORIA = {"rapido": "low", "padrao": "medium", "forte": "high", "profundo": "xhigh"}
+# Teto de tokens do agente. Partida estimada: os agentes padrao do ciclo-arboris gastaram de 114 a 160 mil (dez/2026).
+TETO_DA_CATEGORIA = {"rapido": 60000, "padrao": 160000, "forte": 220000, "profundo": 260000}
 
 def familia_modelo(model):
-    """'claude-sonnet-5-5', 'sonnet-5-5' e 'sonnet' são o mesmo modelo para a regra; o resto volta como veio."""
+    """'claude-sonnet-5-6', 'sonnet-5-6' e 'sonnet' são o mesmo modelo para a regra; o resto volta como veio."""
     name = (model or "").strip().lower()
     name = name[len("claude-"):] if name.startswith("claude-") else name
     head = name.split("-", 1)[0]
@@ -466,12 +468,17 @@ def mark(task, number, status, names, deps=(), attempt=None, evidence="", allow_
         state["artifact_roots"] = sorted(set(state.get("artifact_roots", []) + [str(Path(r).resolve()) for r in allow_roots]))
         proof = None
         if done and attempt:
-            if not attempt_valid(task, state, attempt):
-                raise Invalid("tentativa vinculada não tem conclusão válida")
-            terminal = state["attempts"][attempt]["terminal"]
-            if any(terminal["artifacts"].get(name, {}).get("sha256") != value["sha256"] for name, value in arts.items()):
+            ids = list(dict.fromkeys([attempt] if isinstance(attempt, str) else attempt))
+            for aid in ids:
+                if not attempt_valid(task, state, aid):
+                    raise Invalid("tentativa vinculada não tem conclusão válida: " + aid)
+                if len(ids) > 1 and state["attempts"][aid]["report"] not in arts:
+                    raise Invalid("etapa com várias tentativas leva o relatório de cada uma; falta o de " + aid)
+            if not covered(state, ids, arts):
                 raise Invalid("artefatos da etapa não conferem com o terminal da tentativa")
-            proof = {"kind": "attempt", "attempt_id": attempt}
+            proof = {"kind": "attempt", "attempt_id": ids[0]}
+            if len(ids) > 1:
+                proof["attempt_ids"] = ids
         elif done:
             proof = {"kind": "retroativa" if retroactive else "mechanical", "evidence": evidence.strip()}
             if retroactive:
@@ -510,6 +517,11 @@ def resume_point(task, state):
             return str(n) + " " + s["name"] + " · " + s["status"]
     return None
 
+def covered(state, ids, arts):
+    """Cada artefato da etapa saiu, com este hash, de alguma das tentativas."""
+    return all(any(state["attempts"][aid]["terminal"]["artifacts"].get(name, {}).get("sha256") == value["sha256"]
+                   for aid in ids) for name, value in arts.items())
+
 def stage_valid(task, state, stage):
     if stage["status"].split(":", 1)[0] == "pulada":
         return bool(skip_reason(stage))
@@ -519,12 +531,8 @@ def stage_valid(task, state, stage):
     if proof.get("kind") in ("mechanical", "retroativa"):
         proven = bool(proof.get("evidence", "").strip())
     elif proof.get("kind") == "attempt":
-        aid = proof.get("attempt_id")
-        proven = attempt_valid(task, state, aid)
-        if proven:
-            terminal = state["attempts"][aid]["terminal"]
-            proven = all(terminal["artifacts"].get(name, {}).get("sha256") == value["sha256"]
-                         for name, value in stage["artifacts"].items())
+        ids = proof.get("attempt_ids") or [proof.get("attempt_id")]
+        proven = all(attempt_valid(task, state, aid) for aid in ids) and covered(state, ids, stage["artifacts"])
     else:
         proven = False
     return (proven and all(not changed(task, name, value) for name, value in stage["artifacts"].items())
@@ -606,6 +614,8 @@ def check(task):
                     else:
                         notes += " · " + name + " confere"
             print(str(n) + " " + s["name"] + " · " + s["status"] + notes)
+        if state["attempts"]:
+            print(spending(state))
         ctx = task / "contexto-tarefa.md"
         if ctx.is_file():
             tokens = ctx.stat().st_size * 10 // 35
@@ -615,6 +625,22 @@ def check(task):
             print("contexto-tarefa.md não existe: escreva antes de parar")
         print("PROXIMA " + (nextstage or "nenhuma"))
         return int(bool(failures))
+
+def spending(state):
+    """Uma linha com o gasto por modelo. Tentativa sem número aparece como sem medida, nunca como zero."""
+    total, unknown, over = {}, 0, 0
+    for a in state["attempts"].values():
+        spent = a.get("tokens_spent")
+        if spent is None:
+            spent = (a.get("interruption") or {}).get("tokens_spent")
+        if spent is None:
+            unknown += 1
+        else:
+            model = familia_modelo(a.get("model_real") or a.get("model")) or "?"
+            total[model] = total.get(model, 0) + spent
+        over += bool(a.get("overspend"))
+    return "GASTO DOS AGENTES " + " · ".join(["%s %d" % x for x in sorted(total.items())] +
+        ["%d sem medida" % unknown] * bool(unknown) + ["%d acima do teto" % over] * bool(over)) + " (sem o orquestrador)"
 
 def pending(work):
     work = Path(work).resolve()
@@ -645,7 +671,8 @@ def pending(work):
         print("nenhuma tarefa por terminar em " + str(work / "tarefas"))
 
 def attempt_start(task, attempt_id, agent, package, report, model=None, category=None, context_tokens=None,
-                  above_limit="", resume=None, max_parallel=MAX_PARALLEL, fora_da_categoria=""):
+                  above_limit="", resume=None, max_parallel=MAX_PARALLEL, fora_da_categoria="", ceiling=None,
+                  correction=""):
     task = validate_task(task)
     if not re.fullmatch(r"[A-Za-z0-9._-]+", attempt_id):
         raise Invalid("identificador de tentativa inválido")
@@ -660,8 +687,17 @@ def attempt_start(task, attempt_id, agent, package, report, model=None, category
     if model != expected and not fora_da_categoria.strip():
         raise Invalid("categoria %s pede o modelo %s, não %s; para trocar, --fora-da-categoria 'motivo'"
                       % (category, expected, model))
+    ceiling = TETO_DA_CATEGORIA[category] if ceiling is None else ceiling
+    if ceiling <= 0:
+        raise Invalid("--teto-tokens precisa ser maior que zero")
     with lock(task / ".estado.lock"):
         state = readstate(task, create=True)
+        wasted = [a for a in state["attempts"].values() if a.get("overspend") and not a["overspend"].get("answered_by")
+                  and a.get("model_category") == category]
+        if wasted and not correction.strip():
+            raise Invalid("gasto acima do teto sem correção em: " + ", ".join(
+                "%s (%d de %d)" % (a["attempt_id"], a["tokens_spent"], a["token_ceiling"]) for a in wasted) +
+                "; enxugue o pacote e diga o que mudou com --correcao-gasto 'o que cortou'")
         if attempt_id in state["attempts"]:
             raise Invalid("tentativa já registrada; use novo identificador")
         package_hash = artifact(task, package)
@@ -702,11 +738,13 @@ def attempt_start(task, attempt_id, agent, package, report, model=None, category
             "model": model, "model_category": category, "effort": ESFORCO_DA_CATEGORIA[category],
             "fora_da_categoria": fora_da_categoria.strip() or None,
             "package_tokens_est": package_tokens, "inherited_context_tokens": context_tokens,
-            "above_limit_reason": above_limit.strip() or None, "resumes": resume,
+            "above_limit_reason": above_limit.strip() or None, "resumes": resume, "token_ceiling": ceiling,
             "report_before": signature(fingerprint(artifact_path(task, report)))}
+        for a in wasted:
+            a["overspend"].update(answered_by=attempt_id, correction=correction.strip())
         save(task, state)
-        print("ATTEMPT " + attempt_id + " running · pacote ≈ %d tokens · contexto herdado: %s" %
-              (package_tokens, "não informado" if context_tokens is None else context_tokens))
+        print("ATTEMPT " + attempt_id + " running · pacote ≈ %d tokens · contexto herdado: %s · teto %d (escreva no pacote)" %
+              (package_tokens, "não informado" if context_tokens is None else context_tokens, ceiling))
 
 def attempt_ping(task, attempt_id):
     task = validate_task(task)
@@ -732,7 +770,15 @@ def attempt_interrupt(task, attempt_id, reason, tokens=None):
         save(task, state)
         print("ATTEMPT " + attempt_id + " interrompida")
 
+def charge(attempt, tokens):
+    """Anota o gasto e, acima do teto, a cobrança. A correção já respondida não se perde."""
+    attempt["tokens_spent"] = tokens
+    if attempt.get("token_ceiling") and tokens > attempt["token_ceiling"]:
+        attempt.setdefault("overspend", {}).update(excess=tokens - attempt["token_ceiling"], at=now())
+
 def interrupt(attempt, reason, tokens=None):
+    if tokens is not None:
+        charge(attempt, tokens)
     attempt["status"] = "interrompida"
     attempt["interruption"] = {"at": now(), "last_seen_at": attempt.get("last_seen_at"),
                                "reason": reason.strip(), "tokens_spent": tokens}
@@ -831,11 +877,14 @@ def attempt_complete(task, attempt_id, status, names, evidence, real_model=None,
                 raise Invalid("modelo real %s difere do registrado %s: a tentativa não conclui com outro modelo; "
                               "refaça com o modelo da categoria" % (real_model, a["model"]))
         if tokens is not None:
-            a["tokens_spent"] = tokens
+            charge(a, tokens)
         a["terminal"] = {"task_id": state["task_id"], "attempt_id": attempt_id, "status": status,
                          "artifacts": arts, "evidence": evidence, "completed_at": now()}
         save(task, state)
         print("ATTEMPT " + attempt_id + " " + status)
+        if a.get("overspend"):
+            print("ACIMA DO TETO em %d tokens: o próximo disparo %s só abre com --correcao-gasto" %
+                  (a["overspend"]["excess"], a["model_category"]))
         if status in {"failed", "bloqueado"}:
             from aprendizado import runtime_failure
             runtime_failure(task, state)
@@ -901,7 +950,7 @@ def main(argv=None):
     parser.add_argument("--exclusive", action="store_true")
     parser.add_argument("--artifact", action="append", default=[])
     parser.add_argument("--depends", action="append", default=[])
-    parser.add_argument("--attempt")
+    parser.add_argument("--attempt", action="append")
     parser.add_argument("--allow-root", action="append", default=[])
     parser.add_argument("--evidence", default="")
     parser.add_argument("--retroativa", action="store_true")
@@ -911,6 +960,8 @@ def main(argv=None):
     parser.add_argument("--contexto-tokens", type=int)
     parser.add_argument("--acima-do-limite", default="")
     parser.add_argument("--retoma")
+    parser.add_argument("--teto-tokens", type=int)
+    parser.add_argument("--correcao-gasto", default="")
     parser.add_argument("--max-paralelo", type=int, default=MAX_PARALLEL)
     parser.add_argument("--modelo-real")
     parser.add_argument("--tokens", type=int)
@@ -936,7 +987,8 @@ def main(argv=None):
         elif cmd == "attempt-start" and len(args) == 4:
             attempt_start(task, *args, model=ns.modelo, category=ns.categoria, context_tokens=ns.contexto_tokens,
                           above_limit=ns.acima_do_limite, resume=ns.retoma, max_parallel=ns.max_paralelo,
-                          fora_da_categoria=ns.fora_da_categoria)
+                          fora_da_categoria=ns.fora_da_categoria, ceiling=ns.teto_tokens,
+                          correction=ns.correcao_gasto)
         elif cmd == "attempt-complete" and len(args) == 2:
             attempt_complete(task, *args, ns.artifact, ns.evidence, ns.modelo_real, ns.tokens)
         elif cmd == "attempt-ping" and len(args) == 1: attempt_ping(task, args[0])

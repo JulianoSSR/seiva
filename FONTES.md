@@ -54,6 +54,9 @@ O RTK e o Context Mode foram estudados no mesmo levantamento, mas não inspirara
 - STRIDE (Microsoft), OWASP API Security Top 10 2023 e OWASP ASVS 5.0: usados só pelos títulos das categorias, como perguntas.
 - Especificação Agent Skills (agentskills.io) e documentação oficial de subagentes do Claude Code, Codex CLI, Gemini CLI, Cursor e OpenCode, lidas em 2026-09.
 - Documentação oficial da statusline do Claude Code (campos `rate_limits` e `context_window`, atualização com debounce), lida em 2026-09-29.
+- [claude-mem](https://github.com/thedotmack/claude-mem), usado na máquina local em 2026-12-28: a busca em três passos (índice, linha do tempo, detalhe) inspirou `memoria.py`. Nenhum trecho copiado; sem banco, serviço nem captura automática.
+- Postagem de Boris Cherny sobre o uso do Claude Code, lida em tradução publicada no Instagram em 2026-12-28: skill `verify` por projeto, rotinas de manutenção e modo automático.
+- Documentação oficial de sessões e ambientes na nuvem do Claude Code, lida em 2026-12-28.
 
 ## O que ficou de fora, e por quê
 

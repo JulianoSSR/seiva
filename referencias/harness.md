@@ -30,6 +30,7 @@ Sem subagentes, o orquestrador pode executar a parte mecânica e preparar um pac
 ## Uso por ferramenta
 
 - **Claude Code:** conferir a ferramenta de agentes e seus parâmetros atuais. Não presumir aliases de modelo, tipos Explore/Plan ou isolamento. Os scripts `orcamento-local.sh` e `medir.sh` são específicos de transcripts compatíveis do Claude Code; não medem Codex, Gemini, Cursor ou OpenCode.
+- **Claude Code com claude-mem:** `top_of_mind` com `prompt` devolve as regras marcadas que servem ao pacote; sem `prompt`, lista todas. Numa sessão, liste uma vez antes do primeiro disparo: lista vazia dispensa as consultas seguintes e é dita na entrega. Marcar ou desmarcar regra (`top_of_mind_mark`) só com pedido da pessoa, porque a marca passa a valer em todo prompt e pode subir para a nuvem pela sincronização. Sem claude-mem, como na nuvem, use as notas do tipo `regra` da [memória do projeto](nuvem.md); não instale para cumprir este passo.
 - **Codex:** conferir ferramentas de colaboração, herança de contexto, modelos e restrições expostas na sessão. Um ambiente com perfis predefinidos pode não permitir modelo arbitrário por agente.
 - **Gemini CLI, Cursor e OpenCode:** conferir comandos e formato de agentes na documentação oficial atual e no ambiente. Sem suporte temporário já disponível, usar o modo sequencial; não instalar agentes globais para contornar a falta.
 - **Outros:** aplicar o mesmo contrato de capacidades e declarar os campos sem fonte. Não copiar o formato de transcript de uma ferramenta para outra.

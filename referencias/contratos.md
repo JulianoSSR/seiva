@@ -8,6 +8,7 @@ O subagente não vê a conversa, não vê a memória da sessão e não pode perg
 PAPEL: <conteúdo de papeis/<papel>.md, colado>
 OBJETIVO: <uma frase>
 NÍVEL: N2 · CATEGORIA: padrao · TAREFA: <pasta da tarefa>
+TETO: <tokens da tentativa>; perto dele, pare e devolva parcial com o que já provou
 TASK_ID: <do estado.json> · ATTEMPT_ID: <tentativa atual>
 FINAL DO RELATÓRIO: <!-- seiva:fim <TASK_ID> <ATTEMPT_ID> -->
 REPOSITÓRIO: <caminho absoluto confirmado> @ <commit curto>
@@ -42,6 +43,7 @@ Regras do pacote:
 
 - Lei vai por ID, com a frase curta. A fonte integral pode ser consultada quando o projeto exigir ou a interpretação depender dela.
 - Diff e plano vão por caminho, nunca colados.
+- **Regra da pessoa, conferida pela tarefa.** Quando o ambiente tem uma lista de regras consultável por texto (no Claude Code com claude-mem, `top_of_mind`; ver [harness](harness.md)), consulte antes de gravar o pacote, com objetivo, papel e escopo em poucas linhas, sem segredo nem dado de cliente. A regra devolvida entra em LEIS QUE VALEM AQUI, com a origem, se ainda não estiver lá. Ela não vence lei do perfil: conflito vai à pessoa. Lista vazia, nada aplicável, erro ou ferramenta ausente não provam que falta regra; o perfil continua sendo a fonte.
 - **Trechos primeiro.** Fichas, trechos e diff reduzem releitura. Quando faltar contexto, amplie para dependentes, caminhos fora do mapa e arquivo inteiro; registre o motivo em uma frase.
 - **O relatório do batedor é um mapa inicial, sujeito a conferência e ampliação.** Qualquer agente pode conferir evidências e descobrir caminhos fora das citações em `caminho:linha`.
 - **Rodada seguinte não leva o texto anterior.** O pacote leva o caminho de `achados.md` e, por achado aberto, a linha que o `julgar-pre.sh` escreveu (ID, severidade, onde, defeito). Falha de verificação vai pelo caminho da saída guardada pelo `enxugar.sh` e até 3 linhas de resumo. Quem precisa do detalhe abre o arquivo.

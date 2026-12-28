@@ -1,0 +1,53 @@
+# Ferramentas do Claude por etapa
+
+Confira no ambiente antes de contar com uma ferramenta: elas mudam entre terminal, app e nuvem. Carregue só a que a etapa pede; definição de ferramenta também ocupa contexto. Nome conferido em 2026-12-28, no app desktop.
+
+| Etapa | Ferramenta | Para quê | Na nuvem |
+|---|---|---|---|
+| Início e antes de cada leva | uso da conta (`get_usage` do app) | janela de 5 h, semana e contexto da sessão, em porcentagem | pode faltar: sem ela, declare a lacuna |
+| Reconhecer | grafo de código, se o projeto usa; senão `grep` | achar função e dependente sem ler arquivo inteiro | `grep` |
+| Reconhecer | memória do projeto ([nuvem](nuvem.md)) | decisão e armadilha anteriores | sim |
+| Propor (tela) | página publicada (artifact) | mockup para aprovar | sim |
+| Construir | worktree | isolar edição paralela | cada sessão já tem o seu clone |
+| Construir (saída longa) | `enxugar.sh` | resumo no contexto, saída inteira em arquivo | sim |
+| Verificar (tela) | navegador | abrir a rota, ver erro de console, fotografar | Chrome sem janela, em `CHROME_PATH` |
+| Atacar o código | agente de contexto limpo, na categoria do papel | revisão independente | sim |
+| Entregar | acompanhamento de PR, se o projeto usa PR | CI e comentários | sim |
+| Depois | rotina agendada | manutenção de baixo risco | sim |
+
+## Uso da conta
+
+Leia o uso real antes da primeira leva, antes de leva com `profundo` ou com mais de dois agentes, e ao fechar. Não peça o número à pessoa se a ferramenta existe. O `orcamento-local.sh` só vê esta máquina e serve de piso: já disse 40% com a conta em 88% (ciclo-arboris, 2026-11-14).
+
+| Leitura | Conduta |
+|---|---|
+| janela abaixo de 50% | leva normal |
+| 50% a 70% | leva em partes, conferindo entre elas |
+| acima de 70% | não abre leva; grava a parada e diz quando a janela renova |
+| contexto da sessão acima de 60% | grava o contexto curto e segue em sessão nova |
+
+Porcentagem não vira token. O gasto de cada agente vem da notificação de fim e entra em `attempt-complete --tokens`.
+
+## Teste no navegador
+
+O verificador só declara tela pronta depois de vê-la. Ordem de preferência: comando do projeto que abre sessão de teste; navegador do app ou extensão, onde a pessoa já entrou; sem nenhum, o caso vai para "só se prova rodando".
+
+- **Usuário de teste próprio**, num ambiente ou cliente de demonstração, nunca a conta de uma pessoa. A senha fica fora do repositório: arquivo `0600` do usuário na máquina local, variável do ambiente na nuvem. Quem cria e guarda é a pessoa.
+- **Token e senha não passam pela conversa.** O script do projeto entra e abre a página já logada; o agente vê tela e erros.
+- **Leitura é o padrão.** Gravar exige um caso que precise disso e a autorização que o projeto pede.
+- **CAPTCHA não se resolve nem se contorna.** Se o login tem um, o caminho de teste é decisão do dono do sistema, registrada.
+- **Print custa contexto.** Leia primeiro a linha de resultado e abra a imagem só da tela em questão.
+
+## Skill de verificação do projeto
+
+Procure `.claude/skills/verify*/SKILL.md` no terreno. Se existir, é ela que o verificador segue. Se não existir e a tarefa precisou descobrir como subir ou abrir o sistema, proponha uma pelo [molde](../moldes/verify.md), com o que funcionou de verdade.
+
+## Rotinas
+
+Servem para manutenção que se verifica sozinha: teste instável, código morto, documentação defasada, dependência, tempo de CI, tamanho do pacote. A pessoa escolhe e agenda; a Seiva só propõe.
+
+Cada rotina: um assunto, N1, categoria `padrao`, um agente, teto de tokens, comando que prova, entrega em PR de rascunho, sem merge e sem deploy. Sem nada a fazer, termina em uma linha. N2 ou N3 encontrado vira registro, não conserto. Rotina gasta da mesma janela da conta: comece por uma por semana e meça.
+
+## Permissões
+
+O modo automático do Claude Code reduz confirmação de comando comum. Ele não substitui aprovação de plano, autorização de produção nem regra do projeto. Bloqueio não se contorna: leve à pessoa.

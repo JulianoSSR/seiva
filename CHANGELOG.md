@@ -2,8 +2,16 @@
 
 ## Em desenvolvimento
 
+- **Memória do projeto.** `scripts/memoria.py`: uma nota por arquivo em `.seiva-memoria/`, com índice, linha do tempo e leitura por ID, abertura com teto de 700 tokens, recusa de segredo e importação escolhida da memória nativa e do claude-mem. Substitui o claude-mem onde ele não existe.
+- **Tarefa que atravessa máquinas.** `scripts/nuvem.py` guarda a tarefa no repositório privado, restaura em outro clone e diz o que se perde se a máquina sumir. Não faz commit nem push.
+- **Teto de tokens por agente.** Quem passa do teto trava o próximo disparo da categoria até a correção do pacote; `conferir` mostra o gasto por modelo.
+- **Etapa com revisores em paralelo.** `marcar` aceita vários `--attempt` e exige o relatório de cada um (caso do ciclo-arboris, 2026-12-06).
+- **Data repetida no nome da tarefa.** Slug que já vem com a data perde a repetida (5 pastas do ciclo-arboris saíram com duas).
+- **Ferramentas do Claude por etapa.** `referencias/ferramentas.md`: uso real da conta, teste no navegador com usuário de teste, skill `verify` do projeto e rotinas.
+- **Modelos.** IDs de `padrao` e `forte` em Sonnet 5.6 e Opus 5.6; os aliases não mudam.
 - **Foto da base enxuta.** `estado.json` guardava em base64 o conteúdo de todo arquivo do repositório (23 MB por tarefa no ciclo-arboris). Agora o arquivo igual ao HEAD fica só com hash, modo e id do blob, e o diff lê o conteúdo com `git cat-file`; o que já diferia do HEAD continua com conteúdo. No mesmo repositório: 23,7 MB → 240 KB. Estado antigo, com conteúdo, continua valendo. Objeto sumido do git recusa o diff em vez de inventar base.
 - **Modelo por categoria obrigatório.** `attempt-start` exige `--categoria`, recusa `script` e grava o modelo e o esforço da categoria (`rapido` haiku/low, `padrao` sonnet/medium, `forte` opus/high, `profundo` fable/xhigh). Modelo de outra categoria só com `--fora-da-categoria 'motivo'`. Alias e ID contam igual (`sonnet` = `claude-sonnet-5-5`), na abertura e no `--modelo-real`.
+- **Regras da pessoa no pacote.** Antes do disparo, o orquestrador consulta a lista de regras do ambiente, quando existe (`top_of_mind` do claude-mem), e leva ao pacote as que servem à tarefa. É apoio: não vence o perfil, e lista vazia não prova ausência de regra. Custo: uma consulta por pacote, ou uma por sessão com a lista vazia. Conferido em 2026-12-27 só com a lista vazia; falta ver com regra marcada.
 
 ## 1.7.0 (2026-11-11)
 

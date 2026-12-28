@@ -19,6 +19,7 @@ Pare e avise se:
 - o caminho diverge do que a memória ou as instruções citam;
 - o último commit é antigo demais para o que se sabe do projeto (a memória fala de trabalho recente e o clone parou meses atrás);
 - o clone está atrás do upstream e a tarefa depende do código atual;
+- a sessão está numa worktree (`git rev-parse --git-dir` diferente de `--git-common-dir`) e o projeto bloqueia escrita na pasta de execução a partir dela: reabra na pasta principal antes de gastar leitura;
 - há mudança não commitada, de outra sessão, nos arquivos que a tarefa vai tocar.
 
 **Git recusando com "dubious ownership"** (clone em outro sistema de arquivos, como um repositório do WSL visto do Windows): passe a exceção por chamada, `git -c safe.directory='<caminho>' ...`, ou rode os comandos dentro do sistema do clone (`wsl.exe -d <distro> -- git -C <caminho> ...`). Não altere a configuração global sem pedir. Anote a forma que funcionou na seção A do perfil, para os subagentes usarem a mesma.
@@ -31,7 +32,7 @@ Procure nesta ordem e anote o que existir:
 2. Os documentos que essas instruções mandam ler. Siga a "ordem de leitura", se houver.
 3. `CONTRIBUTING.md`, `SECURITY.md`, decisões de arquitetura (`docs/adr/` ou equivalente), README da pasta de migrations.
 4. Agentes e skills do próprio projeto (`.claude/agents/`, `.codex/agents/`, `.gemini/agents/`). Eles viram lentes do projeto e são usados como estão. Anote se a pasta é versionada: se o git a ignora, o agente só existe nesta máquina.
-5. Verificação: scripts (`scripts/verificar*`, `Makefile`, scripts do `package.json`) e CI (`.github/workflows/`).
+5. Verificação: skill `verify*` do projeto, scripts (`scripts/verificar*`, `Makefile`, scripts do `package.json`) e CI (`.github/workflows/`).
 6. Memória do agente, se o harness tiver uma. O subagente não tem acesso a ela: o **orquestrador** lê o índice e passa, no pacote do agente do perfil, os itens que são armadilha conhecida (caminho do repositório, ferramenta que falta, incidente que virou regra).
 
 Documento com mais de ~500 linhas: liste os títulos (`grep -n '^#' arquivo`) e priorize leis, inegociáveis, protocolo, checklist, status e entrega. Leia integralmente quando exigido pelo projeto ou necessário para o contexto, com justificativa breve.

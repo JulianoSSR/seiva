@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""Memória em arquivos e viagem da tarefa entre máquinas. Repositórios temporários; sem rede e sem modelo."""
+import contextlib
+import datetime as dt
+import io
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import estado_tarefa as e
+import memoria as m
+import nuvem as n
+
+FALSA = "ghp_" + "a1B2" * 8  # montada aqui para não parecer credencial no repositório
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.temp = Path(temp.name).resolve()
+        self.repo = self.novo_repo("um")
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.repo)
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd or self.repo,
+                              check=True, capture_output=True, text=True).stdout
+
+    def novo_repo(self, nome):
+        repo = self.temp / nome
+        repo.mkdir()
+        self.git("init", "-q", cwd=repo)
+        (repo / ".gitignore").write_text(".seiva/\n")
+        (repo / "a.txt").write_text("um\n")
+        self.git("add", ".", cwd=repo)
+        self.git("commit", "-qm", "x", cwd=repo)
+        return repo
+
+    def quieto(self, f, *a, **k):
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida), contextlib.redirect_stderr(saida):
+            self.valor = f(*a, **k)
+        return saida.getvalue()
+
+    def nota(self, tipo="decisao", titulo="título", texto="texto", **k):
+        self.quieto(m.salvar, self.repo, tipo, titulo, texto, **k)
+        return self.valor
+
+class Memoria(Base):
+    def setUp(self):
+        super().setUp()
+        self.quieto(m.iniciar, self.repo, "privado")
+
+    def test_exige_inicio_declarado(self):
+        outro = self.novo_repo("dois")
+        with self.assertRaisesRegex(m.Invalid, "não iniciada"):
+            m.salvar(outro, "decisao", "t", "x")
+
+    def test_busca_sem_acento_ordena_pelo_titulo_e_ler_traz_o_texto(self):
+        self.nota(titulo="outra", texto="fala de migração")
+        alvo = self.nota(titulo="Migração do ponto", texto="roda duas vezes sem mudar nada", arquivos=["backend/x.sql"])
+        self.quieto(m.buscar, self.repo, ["MIGRACAO"])
+        self.assertEqual((alvo, 2), (self.valor[0], len(self.valor)))
+        self.quieto(m.buscar, self.repo, [], None, "x.sql")
+        self.assertEqual([alvo], self.valor)
+        self.assertIn("roda duas vezes", self.quieto(m.ler, self.repo, [alvo]))
+        self.assertIn("> " + alvo, self.quieto(m.linha, self.repo, alvo))
+
+    def test_repetida_nao_duplica_e_substituida_some(self):
+        a = self.nota()
+        self.assertEqual(a, self.nota())
+        b = self.nota(texto="mudou", substitui=a)
+        self.assertEqual([b], [x["id"] for x in m.notas(self.repo)])
+        with self.assertRaisesRegex(m.Invalid, "já foi substituída"):
+            m.salvar(self.repo, "decisao", "t", "z", substitui=a)
+
+    def test_credencial_nunca_entra_e_suspeita_pede_revisao(self):
+        with self.assertRaises(m.Invalid) as erro:
+            m.salvar(self.repo, "descoberta", "t", "chave " + FALSA, revisado="quero")
+        self.assertNotIn(FALSA, str(erro.exception))
+        with self.assertRaisesRegex(m.Invalid, "--revisado"):
+            m.salvar(self.repo, "descoberta", "t", "senha: abcdefgh123")
+        self.nota(texto="password: req.body.password", revisado="é código, não valor")
+        with self.assertRaisesRegex(m.Invalid, "dado pessoal"):
+            m.salvar(self.repo, "descoberta", "t", "CPF 123.456.789-09")
+
+    def test_projeto_publico_nao_aceita_revisao(self):
+        (self.repo / m.PASTA / "config.json").write_text('{"schema": 1, "visibilidade": "publico"}')
+        with self.assertRaises(m.Invalid):
+            m.salvar(self.repo, "descoberta", "t", "senha: abcdefgh123", revisado="falso alarme")
+
+    def test_inicio_respeita_o_teto_e_nao_esconde_regra(self):
+        for i in range(40):
+            self.nota(titulo="nota %d" % i, texto="x" * 300)
+        self.nota("regra", "commit", "só a pessoa faz commit")
+        grande = self.nota("regra", "longa", "y" * 1400)
+        saida = self.quieto(m.inicio, self.repo, 300)
+        self.assertLess(m.tokens(saida), 400)
+        self.assertIn("só a pessoa faz commit", saida)
+        self.assertIn("REGRA QUE NÃO COUBE: ler " + grande, saida)
+        self.assertIn("fora do teto", saida)
+
+    def test_nota_corrompida_e_ignorada_com_aviso(self):
+        self.nota()
+        (self.repo / m.PASTA / "notas" / "ruim.md").write_text("sem cabeçalho")
+        self.assertIn("nota ignorada: ruim.md", self.quieto(m.notas, self.repo))
+        self.assertEqual(1, len(self.valor))
+
+    def test_ordem_vale_entre_fusos(self):
+        utc, sp = dt.timezone.utc, dt.timezone(dt.timedelta(hours=-3))
+        self.nota("resumo", "a", "primeiro", em=dt.datetime(2026, 12, 28, 13, 0, tzinfo=utc))
+        self.nota("resumo", "b", "segundo", em=dt.datetime(2026, 12, 28, 11, 0, tzinfo=sp))
+        self.assertEqual(["a", "b"], [x["titulo"] for x in m.notas(self.repo)])
+
+    def test_cpf_sem_pontuacao_e_motivo_de_revisao(self):
+        with self.assertRaisesRegex(m.Invalid, "dado pessoal"):
+            m.salvar(self.repo, "descoberta", "t", "cpf 12345678909")
+        with self.assertRaisesRegex(m.Invalid, "dado pessoal"):
+            m.salvar(self.repo, "descoberta", "t", "cpf 123456789-09")
+        self.nota(texto="protocolo 12345678901")
+        with self.assertRaisesRegex(m.Invalid, "motivo"):
+            m.salvar(self.repo, "descoberta", "t", "x", revisado=FALSA)
+
+    def test_importa_titulo_em_bloco(self):
+        nativa = self.temp / "n.md"
+        nativa.write_text("---\nname: n\ndescription: >-\n  duas\n  linhas\nmetadata: x\n---\ncorpo\n")
+        self.quieto(m.importar_md, self.repo, [str(nativa)], "regra")
+        self.assertEqual("duas linhas", m.notas(self.repo)[0]["titulo"])
+
+    def test_importa_so_o_escolhido(self):
+        nativa = self.temp / "regra.md"
+        nativa.write_text("---\nname: regra\ndescription: não commitar\n---\n\nmotivo aqui\n")
+        self.quieto(m.importar_md, self.repo, [str(nativa)], "regra")
+        banco = self.temp / "mem.db"
+        con = sqlite3.connect(banco)
+        con.execute("create table observations(id integer, type, title, narrative, facts, text, created_at)")
+        con.executemany("insert into observations values(?,?,?,?,?,?,?)", [
+            (1, "decision", "usar x", "n" * 3000, "", "", "2026-12-01T10:00:00.000Z"),
+            (2, "discovery", "vaza", FALSA, "", "", "2026-12-01T10:00:00.000Z"),
+            (3, "discovery", "não pedida", "z", "", "", "2026-12-01T10:00:00.000Z")])
+        con.commit(); con.close()
+        saida = self.quieto(m.importar_claude_mem, self.repo, banco, [1, 2, 9])
+        self.assertIn("fora: 2", saida)
+        self.assertIn("fora: 9", saida)
+        self.assertEqual({"não commitar", "usar x"}, {x["titulo"] for x in m.notas(self.repo)})
+
+class Nuvem(Base):
+    def setUp(self):
+        super().setUp()
+        self.preparar()
+
+    def preparar(self):
+        self.quieto(m.iniciar, self.repo, "privado")
+        self.tarefa = self.repo / ".seiva/tarefas/2026-12-28-t"
+        self.tarefa.mkdir(parents=True)
+        (self.repo / ".seiva/perfil.md").write_text("perfil\n")
+        self.quieto(e.init, self.tarefa, self.repo)
+        (self.tarefa / "plano.md").write_text("plano\n")
+        self.quieto(e.mark, self.tarefa, "3", "feita", ["plano.md"], evidence="teste")
+
+    def viajar(self):
+        self.git("add", "-A"); self.git("commit", "-qm", "memoria")
+        outro = self.temp / "maquina2"
+        self.git("clone", "-q", str(self.repo), str(outro))
+        return outro
+
+    def test_ida_e_volta_mantem_a_prova_e_solta_o_que_era_da_maquina(self):
+        self.quieto(e.base, self.tarefa, ["a.txt"], True)
+        (self.tarefa / "p.md").write_text("pacote")
+        self.quieto(e.attempt_start, self.tarefa, "r1", "ag", "p.md", "r.md", category="padrao")
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        outro = self.viajar()
+        os.chdir(outro)
+        saida = self.quieto(n.restaurar, outro, self.tarefa.name, outro / ".seiva")
+        nova = outro / ".seiva/tarefas" / self.tarefa.name
+        estado = e.readstate(nova)
+        self.assertEqual((str(outro), {}, "interrompida"),
+                         (estado["repository"], estado["claims"], estado["attempts"]["r1"]["status"]))
+        self.assertTrue(e.stage_valid(nova, estado, estado["stages"]["3"]))
+        self.assertIn("a.txt", saida)
+        self.assertEqual("perfil\n", (outro / ".seiva/perfil.md").read_text())
+        (outro / "a.txt").write_text("dois\n")
+        with self.assertRaises(e.Invalid):  # editar antes de pedir o escopo continua recusado
+            e.base(nova, ["a.txt"], True)
+        (outro / "a.txt").write_text("um\n")
+        self.quieto(e.base, nova, ["a.txt"], True)
+        (outro / "a.txt").write_text("dois\n")
+        self.quieto(e.diff, nova, ["a.txt"])
+        self.assertIn("+dois", (nova / "diff.patch").read_text())
+
+    def test_segredo_no_conteudo_da_base_tambem_barra(self):
+        (self.repo / "novo.txt").write_text(FALSA)
+        t2 = self.repo / ".seiva/tarefas/t2"
+        t2.mkdir()
+        self.quieto(e.init, t2, self.repo)
+        with self.assertRaisesRegex(m.Invalid, "estado.json"):
+            n.guardar(self.repo, t2, revisado="tanto faz")
+        self.assertFalse((self.repo / m.PASTA / "tarefas/t2").exists())
+
+    def test_publico_recusa_e_copia_mais_nova_nao_e_sobrescrita(self):
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        copia = self.repo / m.PASTA / "tarefas" / self.tarefa.name / "plano.md"
+        copia.write_text("feito em outra máquina\n")
+        (self.tarefa / "plano.md").write_text("feito aqui\n")
+        with self.assertRaisesRegex(m.Invalid, "outra máquina"):
+            n.guardar(self.repo, self.tarefa)
+        self.quieto(n.guardar, self.repo, self.tarefa, "", True)
+        (self.repo / m.PASTA / "config.json").write_text('{"schema": 1, "visibilidade": "publico"}')
+        with self.assertRaisesRegex(m.Invalid, "público"):
+            n.guardar(self.repo, self.tarefa)
+
+    def test_restaurar_nao_toca_tarefa_local_nem_pasta_versionada(self):
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        with self.assertRaisesRegex(m.Invalid, "já existe"):
+            n.restaurar(self.repo, self.tarefa.name, self.repo / ".seiva")
+        with self.assertRaisesRegex(m.Invalid, "ignorada"):
+            n.restaurar(self.repo, self.tarefa.name, self.repo / "aberta")
+        with self.assertRaisesRegex(m.Invalid, "não encontrada"):
+            n.restaurar(self.repo, "../notas", self.repo / ".seiva")
+
+    def test_conferir_acusa_o_que_se_perde_so_na_nuvem(self):
+        trabalho = self.repo / ".seiva"
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_REMOTE": "true"}):
+            self.assertIn("aberta sem cópia", self.quieto(n.conferir, self.repo, trabalho))
+            self.assertEqual(1, self.valor)
+            self.quieto(n.guardar, self.repo, self.tarefa)
+            (self.tarefa / "plano.md").write_text("outro\n")
+            self.assertIn("mudou depois da cópia", self.quieto(n.conferir, self.repo, trabalho))
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_REMOTE": ""}):
+            self.quieto(n.conferir, self.repo, trabalho)
+            self.assertEqual(0, self.valor)
+
+    def test_nuvem_e_local_alternam_sem_depender_do_relogio(self):
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        outro = self.viajar()
+        os.chdir(outro)
+        self.quieto(n.restaurar, outro, self.tarefa.name, outro / ".seiva")
+        nova = outro / ".seiva/tarefas" / self.tarefa.name
+        (nova / "plano.md").write_text("nuvem\n")
+        self.quieto(n.guardar, outro, nova)
+        self.assertEqual("nuvem\n", (outro / m.PASTA / "tarefas" / nova.name / "plano.md").read_text())
+
+    def test_nome_estado_e_binario_tambem_sao_conferidos(self):
+        (self.tarefa / "cpf-123.456.789-09.md").write_text("x")
+        with self.assertRaisesRegex(m.Invalid, "suspeita"):
+            n.guardar(self.repo, self.tarefa)
+        (self.tarefa / "cpf-123.456.789-09.md").unlink()
+        self.quieto(e.mark, self.tarefa, "3", "feita", ["plano.md"], evidence='rodei com senha="hunter2hunter2"')
+        with self.assertRaisesRegex(m.Invalid, "estado.json"):
+            n.guardar(self.repo, self.tarefa)
+        self.quieto(e.mark, self.tarefa, "3", "feita", ["plano.md"], evidence="ok")
+        (self.tarefa / "log.txt").write_bytes(FALSA.encode("utf-16"))
+        self.assertIn("log.txt (binário)", self.quieto(n.guardar, self.repo, self.tarefa))
+        self.assertIn("não viaja", self.quieto(n.conferir, self.repo, self.repo / ".seiva"))
+
+    def test_conferir_acusa_memoria_ignorada_e_perfil_mudado(self):
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        (self.repo / ".git/info/exclude").write_text(m.PASTA + "/\n")
+        (self.repo / ".seiva/perfil.md").write_text("outro\n")
+        saida = self.quieto(n.conferir, self.repo, self.repo / ".seiva")
+        self.assertIn("que o git ignora", saida)
+        self.assertIn("perfil.md difere", saida)
+
+    def test_arquivo_da_copia_ignorado_por_padrao_comum_e_perda(self):
+        (self.repo / ".gitignore").write_text(".seiva/\n*.log\n")
+        (self.tarefa / "saida.log").write_text("ok\n")
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        self.git("add", "-A"); self.git("commit", "-qm", "x")
+        self.assertIn("saida.log", self.quieto(n.conferir, self.repo, self.repo / ".seiva"))
+        self.git("add", "-f", m.PASTA)
+        self.assertNotIn("saida.log", self.quieto(n.conferir, self.repo, self.repo / ".seiva"))
+
+    def test_perfil_mudado_em_outra_maquina_nao_e_sobrescrito(self):
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        (self.repo / ".seiva/perfil.md").write_text("editado aqui\n")
+        self.quieto(n.guardar, self.repo, self.tarefa)  # só a local mudou: segue
+        copia = self.repo / m.PASTA / "trabalho/perfil.md"
+        copia.write_text("novo da outra máquina\n")
+        with self.assertRaisesRegex(m.Invalid, "perfil.md guardado mudou"):
+            n.guardar(self.repo, self.tarefa)
+        self.assertEqual("novo da outra máquina\n", copia.read_text())
+
+    def test_caminho_absoluto_continua_provado_na_outra_maquina(self):
+        self.quieto(e.mark, self.tarefa, "3", "feita", [str(self.tarefa / "plano.md")], evidence="teste")
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        outro = self.viajar()
+        self.quieto(n.restaurar, outro, self.tarefa.name, outro / ".seiva")
+        nova = outro / ".seiva/tarefas" / self.tarefa.name
+        estado = e.readstate(nova)
+        self.assertTrue(e.stage_valid(nova, estado, estado["stages"]["3"]))
+
+class Tentativas(Base):
+    def setUp(self):
+        super().setUp()
+        Nuvem.preparar(self)
+
+    def tentativa(self, aid, tokens=None, **k):
+        (self.tarefa / ("p-%s.md" % aid)).write_text("pacote " + aid)
+        self.quieto(e.attempt_start, self.tarefa, aid, "ag-" + aid, "p-%s.md" % aid, aid + ".md", category="padrao", **k)
+        tid = e.readstate(self.tarefa)["task_id"]
+        (self.tarefa / (aid + ".md")).write_text("ok\n<!-- seiva:fim %s %s -->\n" % (tid, aid))
+        return self.quieto(e.attempt_complete, self.tarefa, aid, "concluido", [aid + ".md"], "ok", None, tokens)
+
+    def test_etapa_aceita_duas_tentativas_paralelas(self):
+        self.tentativa("adv"); self.tentativa("lente")
+        with self.assertRaisesRegex(e.Invalid, "falta o de lente"):
+            e.mark(self.tarefa, "4", "feita", ["adv.md"], attempt=["adv", "lente"])
+        self.quieto(e.mark, self.tarefa, "4", "feita", ["adv.md", "lente.md"], attempt=["adv", "lente"])
+        estado = e.readstate(self.tarefa)
+        self.assertTrue(e.stage_valid(self.tarefa, estado, estado["stages"]["4"]))
+        (self.tarefa / "lente.md").write_text("mudou")
+        self.assertFalse(e.stage_valid(self.tarefa, estado, estado["stages"]["4"]))
+
+    def test_gasto_acima_do_teto_trava_o_proximo_ate_corrigir(self):
+        self.assertIn("ACIMA DO TETO em 1000", self.tentativa("a", 161000))
+        with self.assertRaisesRegex(e.Invalid, "correcao-gasto"):
+            self.tentativa("b")
+        self.tentativa("b", 1000, correction="pacote só com o diff")
+        self.tentativa("c")
+        self.assertIn("GASTO DOS AGENTES sonnet 162000 · 1 sem medida · 1 acima do teto", self.quieto(e.check, self.tarefa))
+
+    def test_interrompida_acima_do_teto_tambem_trava(self):
+        (self.tarefa / "p.md").write_text("pacote")
+        self.quieto(e.attempt_start, self.tarefa, "x", "ag", "p.md", "x.md", category="padrao")
+        self.quieto(e.attempt_interrupt, self.tarefa, "x", "limite", 900000)
+        with self.assertRaisesRegex(e.Invalid, "correcao-gasto"):
+            e.attempt_start(self.tarefa, "y", "ag", "p.md", "y.md", category="padrao", resume="x")
+
+if __name__ == "__main__":
+    unittest.main()
