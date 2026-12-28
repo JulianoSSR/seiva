@@ -543,9 +543,45 @@ class StateTests(unittest.TestCase):
         (self.task / "estado.json").write_text(json.dumps(state))
         (self.task / "diff.patch").write_text("previous")
         p.write_bytes(b"new\n")
-        with self.assertRaisesRegex(m.Invalid, "sumiu do git"):
+        with self.assertRaisesRegex(m.Invalid, "o git não entregou o objeto"):
             self.diff("a")
         self.assertEqual("previous", (self.task / "diff.patch").read_text())
+
+    def test_shallow_clone_error_names_commit_and_fetch_recovers(self):
+        p = self.repo / "a"
+        p.write_bytes(b"old\n")
+        self.commit("a")
+        self.init()
+        head = self.state()["baseline"]["head"]
+        p.write_bytes(b"depois\n")
+        self.commit("a")
+        clone = self.root / "clone"
+        subprocess.run(["git", "clone", "-q", "--depth=1", self.repo.as_uri(), str(clone)], check=True)
+        state = self.state()
+        state["repository"] = str(clone.resolve())
+        (self.task / "estado.json").write_text(json.dumps(state))
+        os.chdir(clone)
+        (clone / "a").write_bytes(b"old\n")
+        self.base("a")
+        (clone / "a").write_bytes(b"new\n")
+        with self.assertRaisesRegex(m.Invalid, "busque o commit da base, " + head):
+            self.diff("a")
+        subprocess.run(["git", "fetch", "-q", "--unshallow"], check=True)
+        self.assertIn(b"-old", self.diff("a"))
+
+    def test_filtered_file_keeps_disk_bytes_in_baseline(self):
+        # Com autocrlf o blob do HEAD tem LF e o disco tem CRLF: a base precisa ser o disco.
+        subprocess.run(["git", "config", "core.autocrlf", "true"], check=True)
+        p = self.repo / "a"
+        p.write_bytes(b"old\r\n")
+        self.commit("a")
+        self.assertEqual(b"old\n", subprocess.run(["git", "cat-file", "blob", "HEAD:a"], check=True,
+                                                  capture_output=True).stdout)
+        self.init()
+        self.base("a")
+        self.assertIn("data", self.state()["baseline"]["files"]["a"])
+        p.write_bytes(b"new\r\n")
+        self.assertIn(b"-old\r\n", self.diff("a"))
 
     def test_wrong_blob_content_is_corruption(self):
         (self.repo / "a").write_bytes(b"old\n")
