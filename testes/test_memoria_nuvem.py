@@ -206,6 +206,26 @@ class Nuvem(Base):
         self.quieto(e.diff, nova, ["a.txt"])
         self.assertIn("+dois", (nova / "diff.patch").read_text())
 
+    def test_tarefa_recem_criada_viaja_e_recem_restaurada_nao_conta_como_mudada(self):
+        raiz_da_skill = Path(n.__file__).resolve().parent.parent
+        (self.tarefa / "registro.md").write_text((raiz_da_skill / "moldes/registro.md").read_text())
+        self.quieto(n.guardar, self.repo, self.tarefa)  # sem --revisado: "tokens: indisponível" não é segredo
+        outro = self.viajar()
+        os.chdir(outro)
+        self.quieto(n.restaurar, outro, self.tarefa.name, outro / ".seiva")
+        nova = outro / ".seiva/tarefas" / self.tarefa.name
+        self.assertTrue((nova / "relatorios").is_dir())
+        self.assertNotIn("mudou depois", self.quieto(n.conferir, outro, outro / ".seiva"))
+        (nova / "plano.md").write_text("plano novo\n")
+        self.assertIn("mudou depois", self.quieto(n.conferir, outro, outro / ".seiva"))
+        self.quieto(n.guardar, outro, nova)
+        self.assertNotIn("mudou depois", self.quieto(n.conferir, outro, outro / ".seiva"))
+
+    def test_contagem_de_tokens_nao_e_segredo_mas_token_com_valor_e(self):
+        self.assertIsNone(m.achar_segredo("tokens: 1.234.567 na tarefa"))
+        for nome in ("token", "access_tokens", "API_TOKEN"):
+            self.assertEqual("suspeita", m.achar_segredo(nome + ": " + "ab12" * 3)[0])
+
     def test_segredo_no_conteudo_da_base_tambem_barra(self):
         (self.repo / "novo.txt").write_text(FALSA)
         t2 = self.repo / ".seiva/tarefas/t2"

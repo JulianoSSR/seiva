@@ -54,6 +54,10 @@ def impressao(conteudo):
 def digesto(dados):
     return hashlib.sha256(dados).hexdigest()
 
+def lido(elo):
+    """Impressões do elo: a da cópia vista e, depois de restaurar, a da tarefa como ficou aqui."""
+    return elo.read_text().split() if elo.is_file() else []
+
 def visto(elo, copia):
     return elo.is_file() and elo.read_text().strip() == digesto(copia.read_bytes())
 
@@ -96,10 +100,10 @@ def guardar(raiz, tarefa, revisado="", forcar=False):
             guardada = json.loads((destino / "estado.json").read_text())
             if guardada["task_id"] != local["task_id"]:
                 raise Invalid("já há outra tarefa guardada com este nome: " + tarefa.name)
-            vista = (tarefa / ELO).read_text().strip() if (tarefa / ELO).is_file() else ""
+            vista = lido(tarefa / ELO)[:1]
             atual = arquivos(destino)[0]
             # Compara conteúdo, não relógio: a nuvem e a máquina local têm fusos e horas diferentes.
-            if impressao(atual) != vista and atual != arquivos(tarefa)[0] and not forcar:
+            if [impressao(atual)] != vista and atual != arquivos(tarefa)[0] and not forcar:
                 raise Invalid("a cópia guardada mudou em outra máquina desde a última vez que esta tarefa a viu; "
                               "compare as duas, e --forcar só se a local for a certa")
         levar, fora = arquivos(tarefa)
@@ -180,7 +184,9 @@ def restaurar(raiz, nome, trabalho):
             estado.interrupt(novo["attempts"][i], "tarefa restaurada em outra máquina")
         estado.jsonwrite(destino / "estado.json", novo)
         estado.save(destino, estado.readstate(destino))
-        (destino / ELO).write_text(impressao(arquivos(origem)[0]) + "\n")
+        (destino / "relatorios").mkdir(exist_ok=True)  # pasta vazia não viaja pelo git
+        # Restaurar já muda o estado (caminhos, hora): a segunda impressão diz como a tarefa ficou sem trabalho novo.
+        (destino / ELO).write_text("%s\n%s\n" % (impressao(arquivos(origem)[0]), impressao(arquivos(destino)[0])))
     except Exception:
         shutil.rmtree(destino)
         raise
@@ -220,7 +226,8 @@ def conferir(raiz, trabalho):
         copia = guardadas / nome
         if not copia.is_dir():
             perdas.append("tarefa aberta sem cópia: " + nome)
-        elif arquivos(pasta)[0] != arquivos(copia)[0]:
+        elif (arquivos(pasta)[0] != arquivos(copia)[0]
+              and lido(pasta / ELO) != [impressao(arquivos(copia)[0]), impressao(arquivos(pasta)[0])]):
             perdas.append("tarefa mudou depois da cópia: " + nome)
         perdas += ["não viaja: %s/%s" % (nome, item) for item in arquivos(pasta)[1]]
     for nome in DO_TRABALHO if locais else ():

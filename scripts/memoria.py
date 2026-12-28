@@ -31,8 +31,9 @@ CREDENCIAL = re.compile(
     # Exemplo de documentação, como x:x na própria máquina: uma letra só, repetida. Qualquer outra senha em URL barra.
     r"|://(?!(?P<letra>[A-Za-z]):(?P=letra)@(?:127\.0\.0\.1|localhost)(?![\w.-]))[^/:@\s]+:[^/\s@<$]+@")
 # Suspeita: atribuição com valor, ou CPF. Texto técnico cai aqui à toa, então admite revisão declarada.
+# "tokens:" sozinho é contagem de gasto, que todo registro da Seiva tem; "token:" e "access_tokens:" continuam barrados.
 SUSPEITA = re.compile(
-    r"(?i)[a-z_]*(?:secret|token|password|senha|api[_-]?key)[a-z_]*[\"']?\s*[=:]\s*[\"']?[^<$\"'\s][^\"'\s,;&]{7,}"
+    r"(?i)(?!\btokens\b)[a-z_]*(?:secret|token|password|senha|api[_-]?key)[a-z_]*[\"']?\s*[=:]\s*[\"']?[^<$\"'\s][^\"'\s,;&]{7,}"
     r"|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b")
 
 class Invalid(Exception):

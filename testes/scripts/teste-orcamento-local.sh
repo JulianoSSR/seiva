@@ -453,13 +453,11 @@ nao_tem "sessão nova só com erro 529: não acusa formato" "$SAI" "formato do C
 if command -v flock >/dev/null 2>&1; then
   novo
   u "$M" a 60 0 0 1000 0
-  mkdir -p "$T/c/seiva"
-  : >"$T/c/seiva/.trava"
-  chmod 000 "$T/c/seiva/.trava"
+  mkdir -p "$T/c/seiva/.trava" # pasta no lugar do arquivo: nem root abre (chmod 000 não barra root, e a nuvem roda como root)
   roda --sessao "$SID"
-  chmod 600 "$T/c/seiva/.trava"
-  nao_tem "trava sem permissão: não diz que outra execução a segura" "$SAI" "há mais de 60 s"
-  tem "trava sem permissão: avisa que seguiu sem trava" "$SAI" "sem trava nesta execução"
+  rmdir "$T/c/seiva/.trava"
+  nao_tem "trava que não abre: não diz que outra execução a segura" "$SAI" "há mais de 60 s"
+  tem "trava que não abre: avisa que seguiu sem trava" "$SAI" "sem trava nesta execução"
 fi
 
 # --- --tarefa marca a sessão na pasta da tarefa ------------------------------------------
