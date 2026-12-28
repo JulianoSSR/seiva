@@ -92,3 +92,7 @@ if ! python3 "$skill/scripts/estado_tarefa.py" init "$destino"; then
   exit 2
 fi
 echo "$destino"
+
+# Relatório semanal dos agentes, se venceu. Vai no stderr, para o stdout seguir só com o caminho, e nunca derruba a tarefa.
+limite=$(command -v timeout || true)
+${limite:+"$limite" 60} bash "$skill/scripts/relatorio-semanal.sh" --se-vencido "$base" >&2 || true

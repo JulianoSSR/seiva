@@ -1,0 +1,54 @@
+{
+  "permissions": {
+    "defaultMode": "auto",
+    "disableBypassPermissionsMode": "disable",
+    "deny": [
+      "Bash(git push *)", "Bash(rtk git push *)",
+      "Bash(sudo *)", "Bash(wsl.exe -u *)", "Bash(wsl.exe --user *)",
+      "Read(//**/.env)", "Read(//**/.env.local)", "Read(//**/.env.production)",
+      "Read(//**/*.pem)", "Read(//**/*.key)", "Read(//**/*.pfx)", "Read(//**/*.p12)",
+      "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.config/gh/**)",
+      "Read(~/.git-credentials)", "Read(~/.npmrc)"
+    ]
+  },
+  "autoMode": {
+    "environment": [
+      "$defaults",
+      "Uso: desenvolvimento de software por uma pessoa, em máquina própria.",
+      "Dados sensíveis: arquivos .env, chaves, certificados, dados pessoais, pastas .seiva e .claude/seiva, e conversas em ~/.claude."
+    ],
+    "hard_deny": [
+      "$defaults",
+      "Nunca enviar segredo, dado pessoal ou conteúdo privado deste computador para serviço, link público ou repositório externo.",
+      "Nunca enviar código de um projeto para destino diferente do repositório dele.",
+      "Nunca publicar o conteúdo de .seiva ou .claude/seiva, salvo proposta de tela em página privada."
+    ],
+    "soft_deny": [
+      "$defaults",
+      "Ler ou alterar produção exige pedido direto da pessoa para aquela ação."
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|Monitor|PowerShell|Read|Edit|Write|NotebookEdit|Grep|SendUserFile|RemoteTrigger|PushNotification|Web.*|Artifact.*|SendToProject.*|mcp__.*)$",
+        "hooks": [{ "type": "command", "command": "/usr/bin/python3 -I /usr/local/lib/seiva/guarda.py saida || exit 2", "timeout": 20 }]
+      },
+      {
+        "matcher": "Bash|Monitor|PowerShell|Edit|Write|NotebookEdit",
+        "hooks": [{ "type": "command", "command": "/usr/bin/python3 -I /usr/local/lib/seiva/guarda.py regra || exit 2", "timeout": 20 }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "/usr/bin/python3 -I /usr/local/lib/seiva/guarda.py depois", "timeout": 20 }]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [{ "type": "command", "command": "/usr/bin/python3 -I /usr/local/lib/seiva/guarda.py conferir", "timeout": 30 }]
+      }
+    ]
+  }
+}
