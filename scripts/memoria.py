@@ -27,7 +27,9 @@ CLAUDE_MEM = {"decision": "decisao", "correction": "correcao", "bugfix": "armadi
 CREDENCIAL = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY|\bAGE-SECRET-KEY-1[0-9A-Z]{20,}|\bsk-[A-Za-z0-9_-]{16,}|\bAKIA[0-9A-Z]{16}"
     r"|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bxox[A-Za-z]-[A-Za-z0-9-]{10,}"
-    r"|\bAIza[0-9A-Za-z_-]{20,}|eyJ[A-Za-z0-9_=-]+\.eyJ[A-Za-z0-9_=-]+\.|://[^/:@\s]+:[^/\s@<$]+@")
+    r"|\bAIza[0-9A-Za-z_-]{20,}|eyJ[A-Za-z0-9_=-]+\.eyJ[A-Za-z0-9_=-]+\."
+    # Exemplo de documentação, como x:x na própria máquina: uma letra só, repetida. Qualquer outra senha em URL barra.
+    r"|://(?!(?P<letra>[A-Za-z]):(?P=letra)@(?:127\.0\.0\.1|localhost)(?![\w.-]))[^/:@\s]+:[^/\s@<$]+@")
 # Suspeita: atribuição com valor, ou CPF. Texto técnico cai aqui à toa, então admite revisão declarada.
 SUSPEITA = re.compile(
     r"(?i)[a-z_]*(?:secret|token|password|senha|api[_-]?key)[a-z_]*[\"']?\s*[=:]\s*[\"']?[^<$\"'\s][^\"'\s,;&]{7,}"

@@ -92,6 +92,16 @@ class Memoria(Base):
         with self.assertRaisesRegex(m.Invalid, "dado pessoal"):
             m.salvar(self.repo, "descoberta", "t", "CPF 123.456.789-09")
 
+    def test_exemplo_de_url_local_passa_e_senha_em_url_barra(self):
+        url = "postgres:" + "//%s:%s@%s/base"  # partida para não parecer credencial no repositório
+        for host in ("127.0.0.1:1", "localhost:5432"):
+            self.assertIsNone(m.achar_segredo(url % ("x", "x", host)))
+        for caso in (("x", "y", "127.0.0.1:1"), ("app", "app", "127.0.0.1:1"), ("x", "xx", "localhost"),
+                     ("x", "x", "db.exemplo.com"), ("x", "x", "127.0.0.1.exemplo.com"), ("x", "x", "localhost.exemplo.com")):
+            self.assertEqual("credencial", m.achar_segredo(url % caso)[0], caso)
+        junto = url % ("x", "x", "127.0.0.1:1") + " " + url % ("app", "S3nha", "127.0.0.1:1")
+        self.assertEqual("credencial", m.achar_segredo(junto)[0])
+
     def test_projeto_publico_nao_aceita_revisao(self):
         (self.repo / m.PASTA / "config.json").write_text('{"schema": 1, "visibilidade": "publico"}')
         with self.assertRaises(m.Invalid):
