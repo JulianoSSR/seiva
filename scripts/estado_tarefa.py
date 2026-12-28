@@ -24,6 +24,7 @@ STATUSES = {"pendente", "em-curso", "feita", "pulada", "interrompida"}
 # Tentativa: running -> interrompida (sem sinal ou por limite) -> concluido/failed/cancelled.
 STALE_MINUTES = 15          # sem sinal por este tempo, "running" é suspeita de interrupção
 CONTEXT_LIMIT = 150000      # tokens: pacote + contexto herdado acima disto pedem divisão
+HANDOFF_PERCENT = 50        # contexto da sessão: daqui em diante a tarefa segue em sessão nova
 MAX_PARALLEL = 3            # tentativas running ao mesmo tempo
 CATEGORIES = {"script", "rapido", "padrao", "forte", "profundo"}
 # Modelo da categoria (família Claude 5, aliases do Agent). O modelo padrão da
@@ -140,7 +141,7 @@ def head_blobs(repo):
             out[os.fsdecode(name)] = (parts[0].decode(), parts[2].decode())
     return out
 
-def baseline_bytes(repo, fp, rel):
+def baseline_bytes(repo, fp, rel, head=None):
     """Conteúdo da foto da base: guardado no estado ou, quando igual ao HEAD da época, lido do git."""
     if "data" in fp:
         data = base64.b64decode(fp["data"], validate=True)
@@ -148,8 +149,11 @@ def baseline_bytes(repo, fp, rel):
         p = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", fp["git_blob"]],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if p.returncode != 0:
-            raise Invalid("base sem conteúdo: o objeto " + fp["git_blob"] + " de " + rel +
-                          " sumiu do git (gc depois de reset ou rebase?); reconstrua a base com o responsável")
+            raise Invalid("base sem conteúdo: o git não entregou o objeto " + fp["git_blob"] + " de " + rel +
+                          " (" + (p.stderr.decode(errors="replace").strip() or "sem mensagem do git") +
+                          "); em outro clone, busque o commit da base, " + (head or "não registrado") +
+                          " (git fetch, com --unshallow se for raso); se ele não existe mais em lugar nenhum"
+                          " (gc depois de reset ou rebase), reconstrua a base com o responsável")
         data = p.stdout
     else:
         raise Invalid("base sem conteúdo: " + rel)
@@ -399,7 +403,7 @@ def diff(task, names):
                 if old["exists"]:
                     if old["mode"] not in {"100644", "100755", "120000"}:
                         raise Invalid("base corrompida: " + rel)
-                    old = dict(old, data=base64.b64encode(baseline_bytes(repo, old, rel)).decode())
+                    old = dict(old, data=base64.b64encode(baseline_bytes(repo, old, rel, state["baseline"].get("head"))).decode())
                 current = fingerprint(repo / rel)
                 if not old["exists"] and not current["exists"]:
                     raise Invalid("arquivo solicitado ausente na base e na entrega: " + rel)
@@ -626,6 +630,69 @@ def check(task):
         print("PROXIMA " + (nextstage or "nenhuma"))
         return int(bool(failures))
 
+def session_id():
+    return re.sub(r"[^A-Za-z0-9._-]", "", os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
+
+def session_tokens(sid):
+    """Contexto da última resposta da sessão, pelo registro local do Claude Code; None sem fonte. Só lê números."""
+    found = list(Path.home().glob(".claude/projects/*/" + sid + ".jsonl")) if sid else []
+    if not found:
+        return None
+    last = None
+    with found[0].open(encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if '"usage"' not in line:
+                continue
+            try:
+                row = json.loads(line)
+                use = row["message"]["usage"]
+                if row.get("type") == "assistant" and not row.get("isSidechain") and row["message"].get("model") != "<synthetic>":
+                    last = sum(use.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+    return last
+
+def handoff(task, percent=None, window=None):
+    """Decide se a tarefa segue nesta sessão. 0: segue ou acabou; 3: abrir sessão nova com o texto impresso."""
+    task = validate_task(task)
+    sid = session_id()
+    if percent is None:
+        used = session_tokens(sid)
+        if used is None:
+            raise Invalid("contexto da sessão sem fonte: informe --percentual; sem número, troque de sessão ao fim de cada etapa longa")
+        if not window or window <= 0:
+            raise Invalid("sessão com %d tokens de contexto; informe --janela (tamanho da janela do modelo) ou --percentual" % used)
+        percent = 100 * used / window
+    if not 0 <= percent <= 100:
+        raise Invalid("percentual fora de 0 a 100: confira a janela informada")
+    with lock(task / ".estado.lock"):
+        state = readstate(task)
+        if percent < HANDOFF_PERCENT:
+            print("SEGUE · contexto em %d%% (troca em %d%%)" % (percent, HANDOFF_PERCENT))
+            return 0
+        running = [aid for aid, a in state["attempts"].items() if a.get("status") == "running" and a.get("terminal") is None]
+        if running:
+            raise Invalid("contexto em %d%%: não abra outra leva; espere %s terminar e rode de novo" % (percent, ", ".join(running)))
+        ctx = task / "contexto-tarefa.md"
+        found = re.search(r"(?ms)^## Próxima ação[ \t]*\n(.*?)(?=^## |\Z)", ctx.read_text() if ctx.is_file() else "")
+        action = found.group(1).strip() if found else ""
+        if not action or action.startswith("<"):
+            raise Invalid("contexto em %d%%: escreva a Próxima ação em contexto-tarefa.md antes de trocar" % percent)
+        if re.match(r"(?i)nenhuma\b", action):
+            print("FECHA AQUI · contexto em %d%%, sem próxima ação: entregue nesta sessão" % percent)
+            return 0
+        passed = state.setdefault("handoffs", [])
+        if not any(h["session"] == sid for h in passed):
+            if ctx.stat().st_mtime + 1 < dt.datetime.fromisoformat(state["updated_at"]).timestamp():
+                raise Invalid("contexto em %d%%: contexto-tarefa.md é mais velho que o estado; atualize antes de trocar" % percent)
+            passed.append({"session": sid, "at": now(), "percent": round(percent)})
+            save(task, state)
+        print("TROCAR · contexto em %d%% · abra a sessão nova com este pedido e pare de editar aqui:" % percent)
+        print("/seiva retomar " + str(task))
+        print("Rode progresso.sh conferir, leia contexto-tarefa.md e siga a Próxima ação. As autorizações registradas valem; "
+              "não releia o que o contexto já resume.")
+        return 3
+
 def spending(state):
     """Uma linha com o gasto por modelo. Tentativa sem número aparece como sem medida, nunca como zero."""
     total, unknown, over = {}, 0, 0
@@ -692,6 +759,9 @@ def attempt_start(task, attempt_id, agent, package, report, model=None, category
         raise Invalid("--teto-tokens precisa ser maior que zero")
     with lock(task / ".estado.lock"):
         state = readstate(task, create=True)
+        if session_id() and any(h["session"] == session_id() for h in state.get("handoffs", [])) and not above_limit.strip():
+            raise Invalid("esta sessão já passou a tarefa adiante: a leva abre na sessão nova; se a pessoa pediu para "
+                          "seguir aqui, --acima-do-limite 'motivo'")
         wasted = [a for a in state["attempts"].values() if a.get("overspend") and not a["overspend"].get("answered_by")
                   and a.get("model_category") == category]
         if wasted and not correction.strip():
@@ -944,7 +1014,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["init", "base", "release", "diff", "mark", "check", "pending",
                                            "attempt-start", "attempt-complete", "attempt-check",
-                                           "attempt-ping", "attempt-interrupt", "attempt-sweep", "attempt-watch", "usage"])
+                                           "attempt-ping", "attempt-interrupt", "attempt-sweep", "attempt-watch", "usage", "handoff"])
     parser.add_argument("task")
     parser.add_argument("args", nargs="*")
     parser.add_argument("--exclusive", action="store_true")
@@ -964,6 +1034,8 @@ def main(argv=None):
     parser.add_argument("--correcao-gasto", default="")
     parser.add_argument("--max-paralelo", type=int, default=MAX_PARALLEL)
     parser.add_argument("--modelo-real")
+    parser.add_argument("--percentual", type=float)
+    parser.add_argument("--janela", type=int)
     parser.add_argument("--tokens", type=int)
     parser.add_argument("--motivo", default="")
     parser.add_argument("--stale-minutos", type=float, default=None)
@@ -982,6 +1054,7 @@ def main(argv=None):
         elif cmd == "release" and not args: release(task)
         elif cmd == "diff" and args: diff(task, args)
         elif cmd == "mark" and len(args) >= 2: mark(task, args[0], args[1], args[2:], ns.depends, ns.attempt, ns.evidence, ns.allow_root, ns.retroativa)
+        elif cmd == "handoff" and not args: return handoff(task, ns.percentual, ns.janela)
         elif cmd == "check" and not args: return check(task)
         elif cmd == "pending" and not args: pending(task)
         elif cmd == "attempt-start" and len(args) == 4:

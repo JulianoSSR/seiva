@@ -5,6 +5,7 @@
 - **Memória do projeto.** `scripts/memoria.py`: uma nota por arquivo em `.seiva-memoria/`, com índice, linha do tempo e leitura por ID, abertura com teto de 700 tokens, recusa de segredo e importação escolhida da memória nativa e do claude-mem. Substitui o claude-mem onde ele não existe.
 - **Tarefa que atravessa máquinas.** `scripts/nuvem.py` guarda a tarefa no repositório privado, restaura em outro clone e diz o que se perde se a máquina sumir. Não faz commit nem push.
 - **Teto de tokens por agente.** Quem passa do teto trava o próximo disparo da categoria até a correção do pacote; `conferir` mostra o gasto por modelo.
+- **Troca de sessão aos 50% de contexto.** `estado_tarefa.py handoff` mede, exige o contexto curto em dia, imprime o pedido da sessão nova e trava novas levas na antiga.
 - **Etapa com revisores em paralelo.** `marcar` aceita vários `--attempt` e exige o relatório de cada um (caso do ciclo-arboris, 2026-12-06).
 - **Data repetida no nome da tarefa.** Slug que já vem com a data perde a repetida (5 pastas do ciclo-arboris saíram com duas).
 - **Ferramentas do Claude por etapa.** `referencias/ferramentas.md`: uso real da conta, teste no navegador com usuário de teste, skill `verify` do projeto e rotinas.

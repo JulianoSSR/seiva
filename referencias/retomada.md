@@ -15,7 +15,7 @@ bash scripts/nova-tarefa.sh <pasta-de-trabalho> <slug>
 bash scripts/base-tarefa.sh <tarefa> --exclusive caminho/arquivo outro/arquivo
 ```
 
-A primeira chamada registra base e foto da árvore, preservando índice e alterações locais. A foto guarda o conteúdo só do arquivo que já diferia do HEAD (alterado, não rastreado, com outro modo); o igual ao HEAD fica com hash e id do blob, e o `diff-tarefa.sh` o lê do git. Se esse objeto sumir (reset ou rebase seguidos de `gc`), o diff recusa e pede reconstruir a base com o responsável. A segunda adquire o escopo antes da edição e confere a base. Base e snapshot não provam autoria; arquivo alterado por outra sessão não passa a pertencer à tarefa. Conflito exige combinar a divisão.
+A primeira chamada registra base e foto da árvore, preservando índice e alterações locais. A foto guarda o conteúdo só do arquivo que já diferia do HEAD (alterado, não rastreado, com outro modo); o igual ao HEAD fica com hash e id do blob, e o `diff-tarefa.sh` o lê do git. Se o git não tiver esse objeto, o diff recusa e diz o commit da base: em outro clone, busque esse commit (`git fetch`, com `--unshallow` se for raso); se ele não existe mais (reset ou rebase seguidos de `gc`), reconstrua a base com o responsável. A segunda adquire o escopo antes da edição e confere a base. Base e snapshot não provam autoria; arquivo alterado por outra sessão não passa a pertencer à tarefa. Conflito exige combinar a divisão.
 
 `diff-tarefa.sh <tarefa> <arquivos>` usa a base e o escopo registrados. Em legado sem base confiável, interrompa para reconstruir a proveniência com o responsável; nunca substitua a base por HEAD atual silenciosamente.
 
@@ -63,6 +63,24 @@ Registro `running` não prova processo vivo. Ao retomar, rode `attempt-sweep` an
 **Relatório de agente interrompido.** Se o relatório está completo e a última linha é o marcador `<!-- seiva:fim TASK_ID ATTEMPT_ID -->` com os IDs certos, vale: o agente só o escreve ao terminar, então a morte veio depois da entrega. O orquestrador fecha com `attempt-complete ... concluido`, e o estado grava `completed_after_interruption`. Sem marcador, truncado ou de outra tentativa, não vale e a decisão é redisparar com `--retoma` ou fechar como `parcial`. O orquestrador nunca acrescenta o marcador.
 
 **Etapa interrompida.** `marcar N 'interrompida: motivo'` registra a etapa cortada; ela não é feita nem pulada e continua sendo o ponto de retomada.
+
+### Troca de sessão aos 50%
+
+Vale em toda sessão que conduz tarefa da Seiva [usuário, 2026-12-28]. Cada chamada relê o contexto inteiro: sessão cheia custa mais por passo e chega perto da compactação.
+
+```bash
+python3 scripts/estado_tarefa.py handoff <tarefa> --percentual 53      # leitura do get_usage do app
+python3 scripts/estado_tarefa.py handoff <tarefa> --janela 200000      # sem get_usage: mede pelo registro do Claude Code
+```
+
+1. **Quando medir:** ao retomar, ao fim de cada etapa e antes de cada leva. Não no meio de edição nem com agente rodando; o script recusa a troca nesse caso.
+2. **`SEGUE`** (código 0): continua. **`FECHA AQUI`** (código 0): não há próxima ação, entregue nesta sessão.
+3. **`TROCAR`** (código 3): na nuvem, `nuvem.py guardar` antes. Libere o que só esta sessão usa e abra a sessão nova já iniciada, na mesma pasta (`start_session`, `user_asked`, contexto `fresh`, `use_worktree: false`), com o pedido impresso. A autorização é permanente e vem desta regra; não pergunte de novo.
+4. **Depois de abrir**, esta sessão não edita nem abre leva: o `attempt-start` recusa. Diga à pessoa onde a tarefa continua, com link, e encerre.
+5. **Se o app recusar a abertura ou não houver a ferramenta**, mostre o cartão de proposta ou o pedido impresso para a pessoa abrir. Não siga na sessão cheia em silêncio.
+6. **Se a pessoa mandar ficar**, siga e registre em `--acima-do-limite`.
+
+O que só está na conversa se perde na troca: decisão, autorização e preferência da pessoa vão para `registro.md` ou `memoria.py` antes. Não há hook: a medição depende de o orquestrador rodar o comando.
 
 ### Contexto, modelo e paralelismo
 

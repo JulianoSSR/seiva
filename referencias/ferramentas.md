@@ -8,6 +8,7 @@ Confira no ambiente antes de contar com uma ferramenta: elas mudam entre termina
 | Reconhecer | grafo de código, se o projeto usa; senão `grep` | achar função e dependente sem ler arquivo inteiro | `grep` |
 | Reconhecer | memória do projeto ([nuvem](nuvem.md)) | decisão e armadilha anteriores | sim |
 | Propor (tela) | página publicada (artifact) | mockup para aprovar | sim |
+| Fim de etapa | sessão nova (`start_session` do app) | continuar a tarefa com contexto limpo aos 50% | pode faltar: entregue o pedido impresso |
 | Construir | worktree | isolar edição paralela | cada sessão já tem o seu clone |
 | Construir (saída longa) | `enxugar.sh` | resumo no contexto, saída inteira em arquivo | sim |
 | Verificar (tela) | navegador | abrir a rota, ver erro de console, fotografar | Chrome sem janela, em `CHROME_PATH` |
@@ -24,7 +25,7 @@ Leia o uso real antes da primeira leva, antes de leva com `profundo` ou com mais
 | janela abaixo de 50% | leva normal |
 | 50% a 70% | leva em partes, conferindo entre elas |
 | acima de 70% | não abre leva; grava a parada e diz quando a janela renova |
-| contexto da sessão acima de 60% | grava o contexto curto e segue em sessão nova |
+| contexto da sessão em 50% ou mais | passa a tarefa para sessão nova, sem perguntar ([troca](retomada.md#troca-de-sessão-aos-50)) |
 
 Porcentagem não vira token. O gasto de cada agente vem da notificação de fim e entra em `attempt-complete --tokens`.
 

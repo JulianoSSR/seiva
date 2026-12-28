@@ -335,5 +335,65 @@ class Tentativas(Base):
         with self.assertRaisesRegex(e.Invalid, "correcao-gasto"):
             e.attempt_start(self.tarefa, "y", "ag", "p.md", "y.md", category="padrao", resume="x")
 
+class Troca(Base):
+    tentativa = Tentativas.tentativa
+
+    def setUp(self):
+        super().setUp()
+        Nuvem.preparar(self)
+        self.casa = self.temp / "casa"
+        self.casa.mkdir()
+        ambiente = mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "s1", "HOME": str(self.casa)})
+        ambiente.start()
+        self.addCleanup(ambiente.stop)
+
+    def contexto(self, acao):
+        (self.tarefa / "contexto-tarefa.md").write_text("# C\n\n## Próxima ação\n%s\n\n## Outra\nx\n" % acao)
+
+    def test_troca_so_a_partir_de_50_e_trava_a_sessao_antiga(self):
+        self.contexto("construir T2")
+        self.quieto(e.handoff, self.tarefa, 49.9)
+        self.assertEqual(0, self.valor)
+        for _ in range(2):  # repetir não duplica o registro
+            self.assertIn("/seiva retomar " + str(self.tarefa), self.quieto(e.handoff, self.tarefa, 50))
+            self.assertEqual(3, self.valor)
+        self.assertEqual(1, len(e.readstate(self.tarefa)["handoffs"]))
+        with self.assertRaisesRegex(e.Invalid, "já passou a tarefa"):
+            self.tentativa("a")
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "s2"}):
+            self.tentativa("a")
+
+    def test_nao_troca_sem_proxima_acao_com_agente_rodando_ou_contexto_velho(self):
+        for acao in ("", "<Até 3 linhas>"):
+            self.contexto(acao)
+            with self.assertRaisesRegex(e.Invalid, "Próxima ação"):
+                e.handoff(self.tarefa, 60)
+        self.contexto("Nenhuma.")
+        self.assertIn("FECHA AQUI", self.quieto(e.handoff, self.tarefa, 60))
+        self.contexto("seguir")
+        os.utime(self.tarefa / "contexto-tarefa.md", (1, 1))
+        with self.assertRaisesRegex(e.Invalid, "mais velho"):
+            e.handoff(self.tarefa, 60)
+        (self.tarefa / "p.md").write_text("pacote")
+        self.quieto(e.attempt_start, self.tarefa, "x", "ag", "p.md", "x.md", category="padrao")
+        with self.assertRaisesRegex(e.Invalid, "espere x"):
+            e.handoff(self.tarefa, 60)
+
+    def test_mede_pelo_registro_da_sessao_sem_contar_subagente(self):
+        self.contexto("seguir")
+        with self.assertRaisesRegex(e.Invalid, "sem fonte"):
+            e.handoff(self.tarefa)
+        pasta = self.casa / ".claude/projects/p"
+        pasta.mkdir(parents=True)
+        def linha(n, lado=False):
+            return json.dumps({"type": "assistant", "isSidechain": lado, "message": {"model": "claude-x",
+                               "usage": {"input_tokens": 1000, "cache_read_input_tokens": n}}}) + "\n"
+        (pasta / "s1.jsonl").write_text(linha(9000) + linha(119000) + linha(1, True) + "quebrada \"usage\"\n")
+        with self.assertRaisesRegex(e.Invalid, "120000 tokens"):
+            e.handoff(self.tarefa)
+        self.assertIn("SEGUE · contexto em 30%", self.quieto(e.handoff, self.tarefa, None, 400000))
+        self.quieto(e.handoff, self.tarefa, None, 200000)
+        self.assertEqual(3, self.valor)
+
 if __name__ == "__main__":
     unittest.main()
