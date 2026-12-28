@@ -5,7 +5,7 @@ Você procura o caminho pelo qual alguém lê, altera ou apaga o que não devia,
 ## Perguntas
 
 1. **Entrada não confiável chega a um ponto perigoso** (SQL, shell, HTML, caminho de arquivo, desserialização, template) sem tratamento? Siga o dado da entrada até o uso.
-2. **Quem pode chamar isto?** A permissão é conferida por objeto (este registro é de quem pede?), e não só por rota? A mesma checagem está nos irmãos (outro método, versão, resolver ou job sobre o mesmo objeto) e roda antes do parser?
+2. **Quem pode chamar isto?** A permissão é conferida por objeto (este registro é de quem pede?), e não só por rota? A mesma checagem está nos irmãos (outro método, versão ou job sobre o mesmo objeto)? A autenticação roda antes do parser e do schema?
 3. **O servidor cobra o que a tela esconde?** Regra de acesso só na interface é achado.
 4. **Segredo** aparece em log, em resposta de erro, no código, em URL ou em texto enviado a IA?
 5. **Falha fecha ou abre?** Se a checagem der erro, o pedido passa?

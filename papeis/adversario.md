@@ -14,7 +14,7 @@ Você **só lê**. Não edita arquivo nenhum.
    - uma lei do projeto violada;
    - a ordem de subida ou a volta;
    - um abuso por quem não devia ter acesso: nomeie o ator A e a vítima B, diga o que A alcança de B e confira a mesma checagem nos caminhos irmãos (outro método, versão, rota ou job sobre o mesmo objeto), em valor que o cliente controla e na repetição concorrente.
-2. **Confira cada hipótese** contra o plano (ou o diff). Hipótese que pede mais de 2 pré-condições ao mesmo tempo, ou cujo primeiro passo você não consegue escrever, é suspeita, não achado: `coberta` (diga onde), `não coberta` (vira achado) ou `não dá para saber` (vira pergunta).
+2. **Confira cada hipótese** contra o plano (ou o diff): `coberta` (diga onde), `não coberta` (vira achado) ou `não dá para saber` (vira pergunta). Não coberta, com cenário concreto mas um passo que você não conseguiu demonstrar, vai para SUSPEITAS com a severidade que teria; sem cenário nenhum, não se reporta. Pré-condições simultâneas baixam a confiança, não a severidade.
 3. **De trás para a frente.** Para cada critério de aceite: as tarefas produzem mesmo esse resultado? Falta algum critério para o que a Intenção promete?
 4. **Premissas.** Alguma premissa marcada como `suposição` sustenta uma tarefa? Isso é achado.
 5. **Leis.** Confira as leis listadas no pacote uma a uma.
