@@ -24,7 +24,12 @@ pasta_ignorada "$base" || { echo "relatório semanal não gravado: o git não ig
 umask 077
 parte=$(mktemp "$base/.relatorio-XXXXXX")
 trap 'rm -f -- "$parte"' EXIT
-python3 "$aqui/relatorio_agentes.py" "$base/tarefas" --dias 7 > "$parte"
+fontes=("$base/tarefas")
+# O que as sessões da nuvem mediram chega pelo repositório.
+if repo=$(git -C "$base" rev-parse --show-toplevel 2>/dev/null); then
+  for d in "$repo/.seiva-memoria/medicoes" "$repo/.seiva-memoria/tarefas"; do [ ! -d "$d" ] || fontes+=("$d"); done
+fi
+python3 "$aqui/relatorio_agentes.py" "${fontes[@]}" --dias 7 > "$parte"
 if [ "$vencido" = 1 ] && grep -qx 'Nenhuma tentativa no período.' "$parte"; then
   exit 0
 fi

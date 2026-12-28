@@ -18,6 +18,9 @@ import tempfile
 import time
 import uuid
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import medicao
+
 NAMES = ["Terreno", "Triagem", "Reconhecer", "Propor", "Atacar o plano", "Decidir",
          "Construir", "Verificar", "Atacar o código", "Entregar e aprender"]
 STATUSES = {"pendente", "em-curso", "feita", "pulada", "interrompida"}
@@ -818,7 +821,7 @@ def attempt_start(task, attempt_id, agent, package, report, model=None, category
             "fora_da_categoria": fora_da_categoria.strip() or None,
             "package_tokens_est": package_tokens, "inherited_context_tokens": context_tokens,
             "above_limit_reason": above_limit.strip() or None, "resumes": resume, "token_ceiling": ceiling,
-            "report_before": signature(fingerprint(artifact_path(task, report)))}
+            "report_before": signature(fingerprint(artifact_path(task, report))), "ambiente": medicao.ambiente()}
         for a in wasted:
             a["overspend"].update(answered_by=attempt_id, correction=correction.strip())
         save(task, state)
@@ -845,9 +848,10 @@ def attempt_interrupt(task, attempt_id, reason, tokens=None):
         a = state["attempts"].get(attempt_id)
         if not a or a["terminal"] is not None or a.get("status") != "running":
             raise Invalid("tentativa ausente, terminal ou não running")
-        interrupt(a, reason, tokens)
+        interrupt(a, reason, medicao.ao_encerrar(task, state, a, tokens))
         save(task, state)
         print("ATTEMPT " + attempt_id + " interrompida")
+        medicao.avisar(task, state, a)
 
 def charge(attempt, tokens):
     """Anota o gasto e, acima do teto, a cobrança. A correção já respondida não se perde."""
@@ -884,7 +888,7 @@ def sweep_state(task, state, stale_minutes):
             continue
         age = signal_age(task, a)
         if age is not None and age > stale_minutes:
-            interrupt(a, "sem sinal há %d min" % age)
+            interrupt(a, "sem sinal há %d min" % age, medicao.ao_encerrar(task, state, a, None))
             found.append(aid)
     return found
 
@@ -899,7 +903,9 @@ def attempt_sweep(task, stale_minutes=None):
             save(task, state)
         print("INTERROMPIDAS " + (", ".join(found) if found else "nenhuma"))
         for aid in found:
-            print("  " + aid + ": tokens já gastos desconhecidos; informe com attempt-interrupt --tokens se a ferramenta mostrar")
+            spent = state["attempts"][aid].get("tokens_spent")
+            print("  " + aid + (": tokens já gastos: %d" % spent if spent is not None else
+                  ": tokens já gastos desconhecidos; informe com attempt-interrupt --tokens se a ferramenta mostrar"))
 
 def attempt_watch(task, interval=60, duration=3600, stale_minutes=None):
     """Vigia limitado à tarefa: varre a cada intervalo e para quando não há running ou ao fim da duração.
@@ -955,12 +961,14 @@ def attempt_complete(task, attempt_id, status, names, evidence, real_model=None,
             if status == "concluido" and a.get("model") and familia_modelo(real_model) != familia_modelo(a["model"]):
                 raise Invalid("modelo real %s difere do registrado %s: a tentativa não conclui com outro modelo; "
                               "refaça com o modelo da categoria" % (real_model, a["model"]))
+        tokens = medicao.ao_encerrar(task, state, a, tokens)
         if tokens is not None:
             charge(a, tokens)
         a["terminal"] = {"task_id": state["task_id"], "attempt_id": attempt_id, "status": status,
                          "artifacts": arts, "evidence": evidence, "completed_at": now()}
         save(task, state)
         print("ATTEMPT " + attempt_id + " " + status)
+        medicao.avisar(task, state, a)
         if a.get("overspend"):
             print("ACIMA DO TETO em %d tokens: o próximo disparo %s só abre com --correcao-gasto" %
                   (a["overspend"]["excess"], a["model_category"]))

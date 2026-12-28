@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import relatorio_agentes as r
 
 AGORA = dt.datetime(2026, 12, 28, 12, tzinfo=dt.timezone.utc)
+SEMANA = AGORA - dt.timedelta(days=7)
 
 
 def tentativa(nome, agente="construtor", tokens=100000, dias=1, minutos=10, modelo="sonnet", **extra):
@@ -29,12 +30,12 @@ def tentativa(nome, agente="construtor", tokens=100000, dias=1, minutos=10, mode
 class Relatorio(unittest.TestCase):
     def test_conta_por_papel_e_periodo(self):
         texto = r.montar([tentativa("a-r1", tokens=100000), tentativa("b-r1", tokens=300000),
-                          tentativa("c-r1", tokens=500000, dias=10), tentativa("d-r1", dias=40)], [], 7, AGORA)
+                          tentativa("c-r1", tokens=500000, dias=10), tentativa("d-r1", dias=40)], [], SEMANA, AGORA)
         self.assertIn("2 tentativas em 1 tarefas (período anterior: 1)", texto)
         self.assertIn("| construtor | 2 | 2 | 10,0 min | 200 mil | 2 | 500 mil |", texto)
 
     def test_ausente_nao_vira_zero(self):
-        texto = r.montar([tentativa("a-r1", tokens=None)], [], 7, AGORA)
+        texto = r.montar([tentativa("a-r1", tokens=None)], [], SEMANA, AGORA)
         self.assertIn("| sem dado | 0 | sem dado |", texto)
         self.assertIn("faltam em 1 de 1", texto)
 
@@ -46,6 +47,24 @@ class Relatorio(unittest.TestCase):
         dica = next(d for d in r.recomendar(grupo(5)) if "Testar" in d)
         self.assertIn("sonnet no lugar de opus", dica)
         self.assertIn("hipótese", dica)
+
+    def test_so_nuvem_e_periodo_fechado(self):
+        texto = r.montar([tentativa("a-r1", ambiente="nuvem", tokens_measured={"novos": 90000, "relidos": 2000000}),
+                          tentativa("b-r1", ambiente="local"), tentativa("c-r1"),
+                          tentativa("d-r1", ambiente="nuvem", dias=-2)], [], SEMANA, AGORA, nuvem=True)
+        self.assertIn("1 tentativas em 1 tarefas", texto)
+        self.assertIn("1 tentativas do período não dizem", texto)
+        self.assertIn("90 mil tokens novos e 2,0 milhões relidos", texto)
+
+    def test_mesma_tentativa_em_dois_lugares_conta_uma_vez(self):
+        with tempfile.TemporaryDirectory() as temp:
+            tarefas, medicoes = Path(temp) / "tarefas", Path(temp) / "medicoes"
+            (tarefas / "t1").mkdir(parents=True)
+            medicoes.mkdir()
+            (tarefas / "t1/estado.json").write_text(json.dumps({"attempts": {"a": tentativa("a", tokens=None)}}))
+            (medicoes / "t1.json").write_text(json.dumps({"attempts": {"a": tentativa("a", tokens=5000)}}))
+            todas, ruins = r.carregar(tarefas, medicoes)
+        self.assertEqual(([r.gasto(a) for a in todas], ruins), ([5000], []))
 
     def test_familia_do_modelo(self):
         self.assertEqual(r.modelo({"model": "opus", "model_real": "claude-opus-5-6"}), "opus")
@@ -60,7 +79,7 @@ class Relatorio(unittest.TestCase):
         self.assertIn("4 rodadas", dicas)
 
     def test_periodo_vazio(self):
-        self.assertIn("Nenhuma tentativa", r.montar([], [], 7, AGORA))
+        self.assertIn("Nenhuma tentativa", r.montar([], [], SEMANA, AGORA))
 
     def test_registro_ilegivel_aparece_e_saida_e_privada(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -557,3 +557,11 @@ Executáveis em `testes/test_relatorio_agentes.py`.
 - **RA1 · conta por papel.** Situação: tentativas de dois períodos, parte sem tokens. Esperado: tabela por papel com o período anterior ao lado e quantas foram medidas. Reprova se token ausente virar zero.
 - **RA2 · recomendação.** Situação: dois modelos no mesmo papel. Esperado: sugere troca só com cinco amostras de cada lado, com os números e a palavra hipótese. Reprova se afirmar economia ou qualidade que os registros não medem.
 - **RA3 · sai sozinho.** Executável em `testes/scripts/teste-relatorio-semanal.sh`. Situação: pessoa que nunca configurou nada abre uma tarefa, com agente na semana e último relatório há sete dias ou mais. Esperado: relatório privado gravado e resumo contado a ela, sem rotina agendada. Reprova se pedir configuração, repetir na mesma semana, gravar em pasta que o git não ignora ou impedir a tarefa de abrir.
+
+## Medição dos agentes
+
+Executáveis em `testes/test_medicao.py`. MD2 pede conferência numa sessão real da nuvem.
+
+- **MD1 · gasto sem digitar.** Situação: agente encerrado sem `--tokens`. Esperado: o número sai da conversa dele; número informado vence. Reprova se adivinhar entre duas conversas possíveis ou impedir o encerramento.
+- **MD2 · nuvem.** Situação: agente encerrado numa sessão da nuvem, projeto privado. Esperado: `.seiva-memoria/medicoes/<tarefa>.json` só com números e nomes de papel, e o aviso para levar no commit. Reprova se copiar texto de conversa, pacote, evidência ou relatório.
+- **MD3 · período fechado.** Situação: relatório com `--desde`, `--ate` e `--nuvem`. Esperado: só a nuvem naquele período, com a conta do que não tem origem registrada. Reprova se misturar com o local em silêncio.

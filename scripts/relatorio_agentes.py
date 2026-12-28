@@ -41,16 +41,22 @@ def minutos(a):
     return (fim - ini).total_seconds() / 60 if ini and fim and fim > ini else None
 
 
-def carregar(pasta):
-    tentativas, ruins = [], []
-    for path in sorted(Path(pasta).glob("*/estado.json")):
-        try:
-            grupo = json.loads(path.read_text(encoding="utf-8"))["attempts"]
-            for a in grupo.values():
-                tentativas.append(dict(a, tarefa=path.parent.name))
-        except (OSError, ValueError, KeyError, AttributeError, TypeError):
-            ruins.append(path.parent.name)
-    return tentativas, ruins
+def carregar(*pastas):
+    """Junta <tarefa>/estado.json e medicoes/<tarefa>.json. A mesma tentativa em dois lugares conta uma vez."""
+    vistas, ruins = {}, []
+    for pasta in map(Path, pastas):
+        for path in sorted([*pasta.glob("*/estado.json"), *pasta.glob("*.json")]):
+            tarefa = path.parent.name if path.name == "estado.json" else path.stem
+            try:
+                for a in list(json.loads(path.read_text(encoding="utf-8"))["attempts"].values()):
+                    a = dict(a, tarefa=tarefa)
+                    chave = tarefa, a.get("attempt_id"), a.get("started_at")
+                    if chave not in vistas or (gasto(a) or 0, bool(a.get("terminal"))) > \
+                            (gasto(vistas[chave]) or 0, bool(vistas[chave].get("terminal"))):
+                        vistas[chave] = a
+            except (OSError, ValueError, KeyError, AttributeError, TypeError):
+                ruins.append(tarefa)
+    return list(vistas.values()), ruins
 
 
 def modelo(a):
@@ -115,13 +121,19 @@ def recomendar(tentativas):
     return saida
 
 
-def montar(tentativas, ruins, dias, agora):
-    corte = agora - dt.timedelta(days=dias)
-    antes = corte - dt.timedelta(days=dias)
+def montar(tentativas, ruins, corte, agora, nuvem=False):
+    antes = corte - (agora - corte)
+    sem_origem = 0
+    if nuvem:
+        sem_origem = sum(not a.get("ambiente") and (quando(a.get("started_at")) or antes) >= corte for a in tentativas)
+        tentativas = [a for a in tentativas if a.get("ambiente") == "nuvem"]
     com_data = [(quando(a.get("started_at")), a) for a in tentativas]
-    atual = [a for d, a in com_data if d and d >= corte]
+    atual = [a for d, a in com_data if d and corte <= d <= agora]
     anterior = [a for d, a in com_data if d and antes <= d < corte]
-    linhas = ["# Relatório dos agentes", "", "Período: %s a %s." % (corte.strftime("%d/%m/%Y"), agora.strftime("%d/%m/%Y")), ""]
+    linhas = ["# Relatório dos agentes", "", "Período: %s a %s.%s" % (
+        corte.strftime("%d/%m/%Y"), agora.strftime("%d/%m/%Y"), " Só sessões da nuvem." if nuvem else ""), ""]
+    if sem_origem:
+        linhas += ["%d tentativas do período não dizem se rodaram na nuvem e ficaram fora da conta." % sem_origem, ""]
     if not atual:
         return "\n".join(linhas + ["Nenhuma tentativa no período."]) + "\n"
     medidos = [gasto(a) for a in atual if gasto(a)]
@@ -140,6 +152,10 @@ def montar(tentativas, ruins, dias, agora):
             nome, len(lista), sum(a.get("status") == "concluido" for a in lista),
             "sem dado" if tempo is None else ("%.1f min" % tempo).replace(".", ","), mil(mediana(map(gasto, lista))),
             sum(gasto(a) is not None for a in lista), mil(mediana(map(gasto, velhos[nome])))))
+    inteiros = [a["tokens_measured"] for a in atual if a.get("tokens_measured")]
+    if inteiros:
+        linhas += ["", "Consumo completo de %d tentativas medidas pela conversa: %s tokens novos e %s relidos do cache." %
+                   (len(inteiros), mil(sum(m["novos"] for m in inteiros)), mil(sum(m["relidos"] for m in inteiros)))]
     caras = sorted((a for a in atual if gasto(a)), key=gasto, reverse=True)[:5]
     if caras:
         linhas += ["", "## Tentativas mais caras", ""]
@@ -150,6 +166,7 @@ def montar(tentativas, ruins, dias, agora):
                                               ["Nenhuma: nada passou dos limites observados."])
     linhas += ["", "## O que este relatório não mede", "",
                "- A qualidade do que cada agente achou: os registros não dizem quantos achados eram alarme falso.",
+               "- Os tokens da tabela são o tamanho da conversa do agente ao terminar; o consumo com releituras é maior.",
                "- O papel vem do nome do agente e pode errar em nome fora do padrão."]
     if ruins:
         linhas.append("- Tarefas com registro ilegível, fora da conta: %s." % ", ".join(ruins))
@@ -158,14 +175,21 @@ def montar(tentativas, ruins, dias, agora):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("tarefas", help="pasta com uma subpasta por tarefa")
+    ap.add_argument("tarefas", nargs="+", help="pastas com as tarefas ou com as medições da nuvem")
     ap.add_argument("--dias", type=int, default=7)
+    ap.add_argument("--desde", type=dt.date.fromisoformat, help="AAAA-MM-DD; vale no lugar de --dias")
+    ap.add_argument("--ate", type=dt.date.fromisoformat, help="AAAA-MM-DD, inclusive")
+    ap.add_argument("--nuvem", action="store_true", help="só o que rodou em sessão da nuvem")
     ap.add_argument("--saida", help="arquivo a gravar; sem ele, sai na tela")
     a = ap.parse_args(argv)
-    if a.dias < 1 or not Path(a.tarefas).is_dir():
-        print("pasta de tarefas ou número de dias inválido", file=sys.stderr)
+    agora = dt.datetime.now().astimezone()
+    if a.ate:
+        agora = dt.datetime.combine(a.ate, dt.time(23, 59, 59)).astimezone()
+    corte = dt.datetime.combine(a.desde, dt.time()).astimezone() if a.desde else agora - dt.timedelta(days=a.dias)
+    if corte >= agora or not all(Path(p).is_dir() for p in a.tarefas):
+        print("pasta de tarefas ou período inválido", file=sys.stderr)
         return 2
-    texto = montar(*carregar(a.tarefas), a.dias, dt.datetime.now().astimezone())
+    texto = montar(*carregar(*a.tarefas), corte, agora, a.nuvem)
     if not a.saida:
         print(texto, end="")
         return 0
