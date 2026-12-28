@@ -4,13 +4,13 @@ import {
   MS_ATE_DORMIR,
   ROTULO,
   broto,
+  contarVida,
   etapaAtual,
   humorVisto,
   lerEstado,
   lerProgresso,
   ondeRoda,
   ordenar,
-  recado,
 } from '../hooks/logica'
 
 const PAINEL = {
@@ -77,8 +77,9 @@ test('abertas antes das concluídas, concluídas velhas somem', () => {
 test('terminou parado vira sono; o Broto desenha todo humor dentro do limite do Svg', () => {
   expect(humorVisto('terminou', AGORA - MS_ATE_DORMIR - 1, AGORA)).toBe('dormindo')
   expect(humorVisto('esperando', AGORA - MS_ATE_DORMIR - 1, AGORA)).toBe('esperando')
-  for (const h of Object.keys(ROTULO) as (keyof typeof ROTULO)[]) {
-    const svg = broto(h)
+  const poses = (Object.keys(ROTULO) as (keyof typeof ROTULO)[]).flatMap(h => [0, 1, 2, 3, 4].map(f => broto(h, f)))
+  poses.push(broto('ocioso', 4, 'resfriado'), broto('ocioso', 4, 'cansado'), broto('ocioso', 4, 'cheio'))
+  for (const svg of poses) {
     expect(svg.startsWith('<svg')).toBe(true)
     expect(svg.length < 131072).toBe(true)
     expect(svg.includes('<path')).toBe(true)
@@ -139,7 +140,7 @@ test('projeto sem Seiva diz isso, sem erro', async ($, on) => {
 })
 
 test('cada ação de agente, até de subagente, vira uma chicotada para a área de trabalho', async ($, on) => {
-  const gravados: { caminho: string; dado: { humor: string; golpes: number; subagentes: number } }[] = []
+  const gravados: { caminho: string; dado: { humor: string; golpes: number; subagentes: number; agindo: boolean } }[] = []
   on('clock.now', () => ({ value: 1_000_000 }))
   on('command.register', () => ({ value: { command: 'seiva-painel' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -156,7 +157,11 @@ test('cada ação de agente, até de subagente, vira uma chicotada para a área 
     gravados.push({ caminho: e.path, dado: JSON.parse(e.text) })
     return { value: undefined }
   })
-  on('tool.call', () => ({ result: {} }))
+  // Uma ação de verdade demora: dá tempo de gravar que ela está em andamento.
+  on('tool.call', async () => {
+    for (let i = 0; i < 50; i++) await Promise.resolve()
+    return { result: {} }
+  })
   await $.session.start({ cwd: '/x', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'ls' })
   await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'sub-1' })
@@ -164,7 +169,10 @@ test('cada ação de agente, até de subagente, vira uma chicotada para a área 
   const ultimo = gravados.at(-1)
   expect(ultimo?.caminho).toBe('/mnt/c/Users/eu/AppData/Local/Broto/estado/abc-1.json')
   expect(ultimo?.dado.golpes).toBe(2)
-  expect(gravados.some(g => g.dado.humor === 'trabalhando')).toBe(true)
+  expect(gravados.some(g => g.dado.humor === 'trabalhando' && g.dado.agindo)).toBe(true)
+  // Acabou a última ação: o chicote guarda. E nada do comando vai para o arquivo.
+  expect(ultimo?.dado.agindo).toBe(false)
+  expect(Object.keys(ultimo?.dado ?? {}).sort()).toEqual(['agindo', 'em', 'fase', 'golpes', 'humor', 'jeito', 'novidade', 'onde', 'saude', 'sessao', 'subagentes', 'v'])
 })
 
 test('sem o programa instalado nada é gravado, e o comando explica', async ($, on) => {
@@ -180,7 +188,6 @@ test('sem o programa instalado nada é gravado, e o comando explica', async ($, 
   expect(/instalar\.sh/.test(r.text ?? '')).toBe(true)
   await $.tool.call({ tool: 'Bash', command: 'ls' })
   expect(gravou).toBe(false)
-  expect(JSON.parse(recado('s', 'app', 'erro', 2, 5, 9))).toEqual({ v: 2, sessao: 's', onde: 'app', humor: 'erro', subagentes: 2, golpes: 5, em: 9 })
 })
 
 test('só há Broto onde alguém vê a sessão', () => {
@@ -255,4 +262,41 @@ test('abre com o Claude, não insiste, respeita quem fechou e se despede no fim'
   expect(abriu.at(-1)).toBe('abrir')
   await $.session.end({ reason: 'other', sessionId: 'abc-1', resume: { id: 'abc-1' } } as never)
   expect(apagados.at(-1)).toBe('/mnt/c/Users/eu/AppData/Local/Broto/estado/abc-1.json')
+})
+
+test('a vida do Broto no painel: fase, dias, doença explicada e presentes', () => {
+  const memoria = { fase: 1, jeito: 2, dias: 6, dia: 10, linhas: 13904, commits: 3, presentes: [2, 0, 1, 0, 0, 0, 0, 0] }
+  const linhas = contarVida({ memoria, saude: 'resfriado', novidade: { tipo: '', em: 0 } })
+  expect(linhas[0]).toBe('Criança · 13.904 linhas de código · cresce no próximo dia de uso')
+  expect(linhas[1]).toBe('Jeito: palhaço · 6 dias juntos')
+  expect(/três ações certas/.test(linhas[2] ?? '')).toBe(true)
+  expect(linhas[3]).toBe('Presentes: folha ×2, pedrinha')
+  expect(contarVida({ memoria: null, saude: 'bem', novidade: { tipo: '', em: 0 } })).toEqual([])
+})
+
+test('a sessão conta as linhas do projeto, guarda só números e nasce um bebê', async ($, on) => {
+  const guardado: { key: string; value: unknown }[] = []
+  on('clock.now', () => ({ value: AGORA }))
+  on('clock.every', () => ({ value: undefined }))
+  on('command.register', () => ({ value: { command: 'seiva-painel' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.repo', () => ({ value: { root: '/home/eu/loja-secreta', remote: null, internal: false, name: null } }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200000 }, rateLimits: [] } }))
+  on('fs.exists', () => ({ value: false }))
+  on('process.run', (_, e) => ({
+    value: { exitCode: 0, stdout: e.argv.includes('grep') ? 'a.js\x0012000\nREADME.md\x00900\n' : '7\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+  }))
+  on('store.get', () => ({ value: undefined, version: 0 }))
+  on('store.set', (_, e) => {
+    guardado.push({ key: e.key, value: e.value })
+    return { value: { isSet: true, version: 1 } }
+  })
+  await $.session.start({ cwd: '/home/eu/loja-secreta', surface: 'desktop', isInteractive: true })
+  for (let i = 0; i < 400 && !guardado.length; i++) await Promise.resolve()
+  expect(guardado.length).toBe(1)
+  expect(/loja|home/.test(guardado[0]?.key ?? 'loja')).toBe(false)
+  const m = guardado[0]?.value as Record<string, unknown>
+  expect([m.fase, m.linhas, m.commits]).toEqual([0, 12000, 7])
+  expect(Object.values(m).flat().every(x => typeof x === 'number')).toBe(true)
 })

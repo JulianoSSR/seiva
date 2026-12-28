@@ -1,13 +1,15 @@
 // Janela transparente por cima da área de trabalho, onde o Broto anda.
-// Não recebe foco nem clique: tudo passa para o programa de baixo. Para saber onde a
-// pessoa clicou, pergunta ao Windows se o botão esquerdo do mouse foi apertado e onde
-// está o ponteiro. Não lê teclado, não olha a tela e não guarda os cliques.
+// Não recebe foco nem clique: tudo passa para o programa de baixo. Para reagir ao mouse,
+// pergunta ao Windows onde está o ponteiro e se o botão esquerdo foi apertado. Do teclado,
+// só com o Claude na frente, vê seis teclas e o ritmo (teclas.cjs), nunca as letras. Não
+// olha a tela e não guarda nada disso.
 //
 // Só existe com o Claude aberto: sem ele, sai antes de criar a janela; se ele fechar, sai junto.
 const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { criarOlheiro } = require('./claude-aberto.cjs')
+const { criarTeclas } = require('./teclas.cjs')
 const { juntar, lerPasta, podeFicar } = require('./estado.cjs')
 
 const CASA = path.join(__dirname, '..')
@@ -19,7 +21,7 @@ const ABERTO = path.join(CASA, 'aberto')
 const DISPENSADO = path.join(CASA, 'dispensado')
 const captura = process.argv.find(a => a.startsWith('--captura='))?.slice(10)
 
-let ajuste = { som: true, tamanho: 3 }
+let ajuste = { som: true, tamanho: 3, teclas: true }
 try {
   ajuste = { ...ajuste, ...JSON.parse(fs.readFileSync(AJUSTES, 'utf8')) }
 } catch {
@@ -79,31 +81,53 @@ else {
     janela.once('ready-to-show', () => janela.showInactive())
     ipcMain.on('pronto', () => {
       ajustar()
-      mandar('estado', { humor: 'ocioso', subagentes: 0, golpes: 0 })
+      mandar('estado', { humor: 'ocioso', subagentes: 0, golpes: 0, agindo: false, fase: 0, jeito: 0, saude: 'bem', novidade: null })
     })
     screen.on('display-metrics-changed', ajustar)
   }
 
-  function ouvirMouse() {
+  function ouvirPessoa() {
     if (process.platform !== 'win32') return
     const GetAsyncKeyState = require('koffi').load('user32.dll').func('short __stdcall GetAsyncKeyState(int vKey)')
     const BOTAO_ESQUERDO = 1
+    const teclas = criarTeclas()
     let antes = true
+    let p = screen.getCursorScreenPoint()
+    let enviado = ''
+    let frente = null
+    let volta = 0
     setInterval(() => {
+      p = screen.getCursorScreenPoint()
+      const b = janela.getBounds()
       const v = GetAsyncKeyState(BOTAO_ESQUERDO)
       const agora = (v & 0x8000) !== 0
       // O bit baixo pega o clique rápido que coube entre duas perguntas.
       if ((agora || v & 1) && !antes) {
-        const p = screen.getCursorScreenPoint()
-        const b = janela.getBounds()
         if (p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height) mandar('clique', { x: p.x - b.x, y: p.y - b.y })
       }
       antes = agora
+      // O ponteiro vai a cada 60 ms, e só quando mudou de lugar.
+      if (volta % 4 === 0 && enviado !== p.x + ',' + p.y) {
+        enviado = p.x + ',' + p.y
+        mandar('ponteiro', { x: p.x - b.x, y: p.y - b.y })
+      }
+      if (volta % 10 === 0) {
+        const f = olheiro.frente()
+        const chave = JSON.stringify(f)
+        if (chave !== JSON.stringify(frente)) {
+          const d = f && screen.screenToDipRect(null, f)
+          mandar('janela', d && { x: d.x - b.x, y: d.y - b.y, largura: d.width })
+        }
+        frente = f
+      }
+      volta++
+      if (frente && ajuste.teclas) for (const tipo of teclas.olhar(Date.now(), p, agora)) mandar('tecla', tipo)
+      else teclas.esquecer()
     }, 15)
   }
 
-  const temJanela = process.platform === 'win32' ? criarOlheiro() : () => true
-  const claudeAberto = () => podeFicar(lerPasta(PASTA, Date.now()), temJanela)
+  const olheiro = process.platform === 'win32' ? criarOlheiro() : { aberto: () => true, frente: () => null }
+  const claudeAberto = () => podeFicar(lerPasta(PASTA, Date.now()), olheiro.aberto)
 
   /** Espera o primeiro sinal do plugin por três segundos. */
   async function esperarClaude() {
@@ -136,7 +160,7 @@ else {
     let ultimo = ''
     setInterval(() => {
       const r = juntar(lerPasta(PASTA, Date.now()), vistos, Date.now())
-      const chave = r.humor + r.subagentes
+      const chave = JSON.stringify({ ...r, golpes: 0 })
       if (r.golpes > 0 || chave !== ultimo) mandar('estado', r)
       ultimo = chave
     }, 200)
@@ -148,6 +172,7 @@ else {
     const montar = () =>
       bandeja.setContextMenu(
         Menu.buildFromTemplate([
+          { label: 'Reagir às teclas', type: 'checkbox', checked: ajuste.teclas, click: i => mudar({ teclas: i.checked }) },
           { label: 'Som do chicote', type: 'checkbox', checked: ajuste.som, click: i => mudar({ som: i.checked }) },
           {
             label: 'Tamanho',
@@ -176,7 +201,7 @@ else {
     montar()
   }
 
-  // Só para conferir o desenho: simula agentes e cliques e grava a própria janela.
+  // Só para conferir o desenho: simula agentes, teclas e cliques e grava a própria janela.
   async function capturar(pasta) {
     const espera = ms => new Promise(r => setTimeout(r, ms))
     const foto = async nome => {
@@ -186,19 +211,62 @@ else {
     fs.mkdirSync(pasta, { recursive: true })
     janela.webContents.on('console-message', e => fs.appendFileSync(path.join(pasta, 'log.txt'), e.message + '\n'))
     fs.writeFileSync(path.join(pasta, 'log.txt'), JSON.stringify({ visivel: janela.isVisible(), area: janela.getBounds(), escala: screen.getPrimaryDisplay().scaleFactor }) + '\n')
-    await espera(2500)
-    await foto('0-solto')
-    mandar('clique', { x: 1200, y: 300 })
-    await espera(260)
-    await foto('1-chicotada')
-    await espera(900)
-    await foto('2-indo')
+    const base = { humor: 'ocioso', subagentes: 0, golpes: 0, agindo: false, fase: 0, jeito: 0, saude: 'bem', novidade: null }
+    const js = c => janela.webContents.executeJavaScript(c)
+    const onde = () => js('window.brotoAqui()')
     await espera(1500)
-    await foto('3-perto')
-    for (const [i, humor] of ['trabalhando', 'esperando', 'terminou', 'erro', 'interrompido', 'dormindo'].entries()) {
-      mandar('estado', { humor, subagentes: humor === 'trabalhando' ? 3 : 0, golpes: humor === 'trabalhando' ? 1 : 0 })
-      await espera(humor === 'trabalhando' ? 280 : 1800)
-      await foto(4 + i + '-' + humor)
+    mandar('ponteiro', { x: 1500, y: 20 })
+    for (let fase = 0; fase < 5; fase++) {
+      mandar('estado', { ...base, fase })
+      await espera(1400)
+      await foto('fase-' + fase)
+    }
+    for (const t of ['cima', 'baixo', 'esquerda', 'direita', 'enter']) {
+      mandar('tecla', t)
+      await espera(150)
+      await foto('tecla-' + t)
+      await espera(1000)
+    }
+    for (const [tipo, vezes] of [['outra', 18], ['apaga', 10]]) {
+      for (let i = 0; i < vezes; i++) mandar('tecla', tipo)
+      await espera(200)
+      await foto('tecla-' + tipo)
+      await espera(1800)
+    }
+    // Sem agente, clicar longe e clicar nele não pode soltar o chicote.
+    mandar('clique', { x: 30, y: 30 })
+    await espera(170)
+    await foto('clique-longe')
+    for (let i = 0; i < 4; i++) {
+      mandar('clique', await onde())
+      await espera(170)
+      await foto('clique-nele-' + i)
+      await espera(2700)
+    }
+    for (let i = 0; i < 3; i++) mandar('clique', await onde())
+    await espera(200)
+    await foto('clique-pegou')
+    await espera(2200)
+    const semAgente = await js('window.brotoAqui().golpesDados')
+    for (const saude of ['resfriado', 'cansado', 'cheio']) {
+      mandar('estado', { ...base, fase: 3, saude })
+      await espera(2500)
+      await foto('saude-' + saude)
+    }
+    mandar('estado', { ...base, fase: 3, novidade: { tipo: 'presente-flor', id: 'p' } })
+    await espera(1500)
+    await foto('novidade-presente')
+    await espera(3000)
+    mandar('estado', { ...base, fase: 3, humor: 'trabalhando', agindo: true, golpes: 1, subagentes: 3 })
+    await espera(700)
+    await foto('agente-trabalhando')
+    await espera(4000)
+    const comAgente = await js('window.brotoAqui().golpesDados')
+    fs.appendFileSync(path.join(pasta, 'log.txt'), JSON.stringify({ semAgente, comAgente }) + '\n')
+    for (const humor of ['esperando', 'terminou', 'erro', 'interrompido', 'dormindo']) {
+      mandar('estado', { ...base, fase: 3, humor })
+      await espera(1800)
+      await foto('humor-' + humor)
     }
     app.quit()
   }
@@ -212,7 +280,7 @@ else {
       abrir()
       acompanharClaude()
       porBandeja()
-      ouvirMouse()
+      ouvirPessoa()
       ouvirAgentes()
     }
   })

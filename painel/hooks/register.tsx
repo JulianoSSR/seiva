@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Agente, Humor, Seiva, Subagente, TarefaSeiva } from '../types'
+import type { Agente, Humor, Memoria, Seiva, Subagente, TarefaSeiva, Vida } from '../types'
 import {
   BYTES_MAX_ESTADO,
   CARA,
@@ -14,8 +14,10 @@ import {
   ondeRoda,
   ordenar,
   barraTexto,
+  contarVida,
   recado,
 } from './logica'
+import { SAO, codigo, contarLinhas, diaDe, saude, sentir, viver } from './regras.js'
 
 const PAINEL = 'seiva-painel'
 const TITULO = 'Seiva'
@@ -25,6 +27,8 @@ const VOLTA_MS = 15_000
 const SINAL_MS = 5_000
 /** Tempo mínimo entre duas tentativas de abrir o Broto. */
 const REABRIR_MS = 60_000
+/** Tempo mínimo entre duas contagens de linhas do projeto. */
+const CONTAR_MS = 60_000
 
 // Troque a marca quando o formato de um valor mudar: o que uma versão antiga
 // guardou sobrevive ao recarregamento e precisa ser recusado.
@@ -36,6 +40,9 @@ const seiva = atom({ plugin: 'seiva-painel', key: 'seiva' } as const, { pasta: n
   shape: 'seiva-1',
 })
 const relogio = atom({ plugin: 'seiva-painel', key: 'relogio' } as const, 0, { shape: 'relogio-1' })
+const vida = atom({ plugin: 'seiva-painel', key: 'vida' } as const, { memoria: null, saude: 'bem', novidade: { tipo: '', em: 0 } } as Vida, {
+  shape: 'vida-1',
+})
 
 type Dolar = EngineInterface
 
@@ -44,6 +51,10 @@ let casa: string | null = null
 let sessao = ''
 /** Chicotadas pedidas por esta sessão: sobe um a cada ação de qualquer agente. */
 let golpes = 0
+/** Ações em andamento, cada uma com o agente que a faz; vazio é o principal. */
+const emAcao = new Map<symbol, string>()
+let corpo = SAO
+let contouEm = 0
 /** Última atividade da sessão; o sinal de vida não mexe nela. */
 let ativoEm = 0
 let tentouEm = 0
@@ -86,7 +97,21 @@ async function avisar($: Dolar, atividade = true) {
       if (!lugar) return
       const a = await read($, agente)
       const subs = await read($, subagentes)
-      await $.fs.write(casa + '/estado/' + sessao + '.json', recado(sessao, lugar, a.humor, subs.length, golpes, ativoEm))
+      const v = await read($, vida)
+      const dado = recado({
+        sessao,
+        onde: lugar,
+        humor: a.humor,
+        subagentes: subs.length,
+        golpes,
+        agindo: emAcao.size > 0,
+        fase: v.memoria?.fase ?? 0,
+        jeito: v.memoria?.jeito ?? 0,
+        saude: v.saude,
+        novidade: v.novidade,
+        em: ativoEm,
+      })
+      await $.fs.write(casa + '/estado/' + sessao + '.json', dado)
     } while (deNovo)
   } catch {
     // Pasta sumiu ou disco ocupado: o próximo aviso tenta de novo.
@@ -127,6 +152,58 @@ async function mudar($: Dolar, humor: Humor, detalhe = '') {
   const agora = await $.clock.now()
   await update($, agente, a => (a.desde > 0 && a.humor === humor && a.detalhe === detalhe ? a : { humor, detalhe, desde: agora }))
   void avisar($)
+}
+
+/** Relê a saúde: as falhas desta sessão e o uso da conta, sem contar janela que já virou. */
+async function examinar($: Dolar) {
+  const agora = await $.clock.now()
+  const uso = await $.session.usage().catch(() => null)
+  const cinco = uso?.rateLimits.find(r => r.kind === 'five_hour')
+  const valida = cinco && !(cinco.resetsAt && Date.parse(cinco.resetsAt) <= agora)
+  const nova = saude(corpo, { cincoHoras: valida ? cinco.percentUsed : 0, contexto: uso?.context?.percent ?? 0 }, agora)
+  await update($, vida, v => (v.saude === nova ? v : { ...v, saude: nova }))
+}
+
+async function reparar($: Dolar, tipo: 'acerto' | 'falha' | 'turno') {
+  corpo = sentir(corpo, tipo, await $.clock.now())
+  await examinar($).catch(() => undefined)
+}
+
+/**
+ * Conta as linhas do projeto e dá um passo na vida do Broto dele. A memória fica no
+ * armazenamento do próprio plugin, só com números, sob um código no lugar do caminho.
+ */
+async function crescer($: Dolar) {
+  const agora = await $.clock.now()
+  if (contouEm && agora - contouEm < CONTAR_MS) return
+  contouEm = agora
+  try {
+    const raiz = (await $.session.repo())?.root ?? (await $.session.root())
+    const git = async (...args: string[]) => {
+      const r = await $.process.run(['git', '-C', raiz, ...args], { env: { GIT_OPTIONAL_LOCKS: '0' } }).catch(() => null)
+      return r && r.exitCode === 0 ? r.stdout : null
+    }
+    // -I pula binário; o padrão casa linha com algo além de espaço; só arquivo versionado.
+    const saida = await git('grep', '-zcI', '--full-name', '-e', '[^[:space:]]')
+    const commits = await git('rev-list', '--count', 'HEAD')
+    const passo = { linhas: saida === null ? null : contarLinhas(saida), commits: commits === null ? null : Number(commits) || 0, dia: diaDe(agora), sorte: Math.random() }
+    const chave = 'broto-' + codigo(raiz)
+    // Outra sessão pode gravar no meio: quem perde relê e refaz a conta.
+    for (let i = 0; i < 3; i++) {
+      const { value, version } = await $.store.get(chave, { isVersioned: true })
+      const antes = value as Memoria | undefined
+      const { memoria, novidade } = viver(antes, passo)
+      if (JSON.stringify(memoria) !== JSON.stringify(antes)) {
+        const { isSet } = await $.store.set(chave, memoria, { ifVersion: version })
+        if (!isSet) continue
+      }
+      await update($, vida, v => ({ ...v, memoria, novidade: novidade ? { tipo: novidade, em: agora } : v.novidade }))
+      break
+    }
+    await avisar($, false)
+  } catch {
+    // Sem git ou sem armazenamento, ele segue como estava.
+  }
 }
 
 /** Acha a pasta tarefas/ da Seiva no projeto da sessão: .seiva/ ou .claude/seiva/. */
@@ -191,9 +268,11 @@ export const register: Register = on => {
     await mudar($, 'ocioso')
     void chamar($)
     void atualizarSeiva($)
+    void crescer($)
     $.clock.every(SINAL_MS, () => void avisar($, false))
     $.clock.every(VOLTA_MS, () => {
       void atualizarSeiva($)
+      void examinar($).catch(() => undefined)
       void $.clock.now().then(agora => update($, relogio, () => agora))
     })
     return next(e)
@@ -251,15 +330,22 @@ export const register: Register = on => {
     if (!pergunta) golpes++
     void chamar($)
     // Só o agente principal muda a cara; as gotinhas já contam os outros.
-    if ('agentId' in e && e.agentId) {
-      void avisar($)
-      return next(e)
+    const dono = 'agentId' in e && e.agentId ? String(e.agentId) : ''
+    const vez = Symbol()
+    if (!pergunta) emAcao.set(vez, dono)
+    try {
+      if (dono) void avisar($)
+      else await mudar($, pergunta ? 'esperando' : 'trabalhando', pergunta ? 'pergunta para você' : String(e.tool))
+      const r = await next(e)
+      emAcao.delete(vez)
+      const falhou = 'isError' in r && r.isError === true
+      if (!pergunta) await reparar($, falhou ? 'falha' : 'acerto')
+      if (dono) void avisar($)
+      else await mudar($, falhou ? 'erro' : 'pensando', falhou ? String(e.tool) + ' falhou' : '')
+      return r
+    } finally {
+      emAcao.delete(vez)
     }
-    await mudar($, pergunta ? 'esperando' : 'trabalhando', pergunta ? 'pergunta para você' : String(e.tool))
-    const r = await next(e)
-    const falhou = 'isError' in r && r.isError === true
-    await mudar($, falhou ? 'erro' : 'pensando', falhou ? String(e.tool) + ' falhou' : '')
-    return r
   })
 
   on('classic.PermissionRequest', async ($, e, next) => {
@@ -281,6 +367,7 @@ export const register: Register = on => {
 
   on('classic.SubagentStop', async ($, e, next) => {
     await update($, subagentes, l => l.filter(s => s.id !== e.agent_id))
+    for (const [vez, dono] of emAcao) if (dono === e.agent_id) emAcao.delete(vez)
     void avisar($)
     void atualizarSeiva($)
     return next(e)
@@ -299,11 +386,15 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     // Só o turno do agente principal muda a cara; o fim de um subagente sai pelas gotinhas.
     if (e.agentId !== undefined) return next(e)
+    // Turno cortado no meio de uma ação: ela não está mais em andamento.
+    for (const [vez, dono] of emAcao) if (!dono) emAcao.delete(vez)
+    if (e.reason === 'error') await reparar($, 'turno')
     if (e.reason === 'aborted') await mudar($, 'interrompido', 'você parou o turno')
     else if (e.reason === 'error') await mudar($, 'erro', 'o turno falhou')
     else if (e.reason === 'refusal') await mudar($, 'erro', 'o modelo recusou')
     else await mudar($, 'terminou')
     void atualizarSeiva($)
+    void crescer($)
     return next(e)
   })
 
@@ -314,6 +405,7 @@ export const register: Register = on => {
     const subs = await read($, subagentes)
     const s = await read($, seiva)
     await read($, relogio) // redesenha a cada volta, para os relógios andarem
+    const v = await read($, vida)
     const agora = await $.clock.now()
     const humor = humorVisto(a.humor, a.desde, agora)
     const uso = await $.session.usage().catch(() => null)
@@ -334,7 +426,7 @@ export const register: Register = on => {
     const desenho =
       'Svg' in els && els.Svg ? (
         <els.Svg
-          source={broto(humor)}
+          source={broto(humor, v.memoria?.fase ?? 0, v.saude)}
           alt={'Broto: ' + ROTULO[humor]}
           width={96}
           height={96}
@@ -359,6 +451,16 @@ export const register: Register = on => {
             )}
           </Box>
         </Box>
+
+        {v.memoria && (
+          <Box flexDirection="column">
+            {contarVida(v).map((linha, i) => (
+              <Text bold={i === 0} dimColor={i > 0}>
+                {linha}
+              </Text>
+            ))}
+          </Box>
+        )}
 
         {(uso?.context?.percent != null || janelas.length > 0) && (
           <Box flexDirection="column">

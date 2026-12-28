@@ -1,5 +1,6 @@
 // Lógica pura do painel: sem `$`, para os testes chamarem direto.
-import type { Humor, TarefaSeiva, Tentativa } from '../types'
+import type { Humor, Saude, TarefaSeiva, Tentativa, Vida } from '../types'
+import { EXPLICA_SAUDE, FASES, JEITOS, NOME_JEITO, PRESENTES } from './regras.js'
 import { ACOES, LADO, desenhar } from './sprite.js'
 
 /** Igual ao STALE_MINUTES do estado_tarefa.py: running sem sinal por mais que isso é suspeita de queda. */
@@ -166,22 +167,29 @@ function caminhos(px: Uint32Array): string {
   return tudo
 }
 
-const prontos = new Map<HumorVisto, string>()
+/** À toa ou depois de terminar, a saúde aparece na pose. Trabalhando, a pose é a do trabalho. */
+function acaoDoPainel(h: HumorVisto, saude: Saude): string {
+  return saude !== 'bem' && (h === 'ocioso' || h === 'terminou') ? saude : (ACAO[h] ?? 'parado')
+}
+
+const prontos = new Map<string, string>()
 
 /** O Broto do painel: o mesmo sprite da área de trabalho, em até oito quadros trocados por SMIL. */
-export function broto(h: HumorVisto): string {
-  const pronto = prontos.get(h)
+export function broto(h: HumorVisto, fase = 0, saude: Saude = 'bem'): string {
+  const acao = acaoDoPainel(h, saude)
+  const id = FASES[fase]?.id ?? 'bebe'
+  const chave = acao + id
+  const pronto = prontos.get(chave)
   if (pronto) return pronto
-  const acao = ACAO[h]
   const { n, fps } = ACOES[acao] ?? { n: 1, fps: 8 }
   let quadros = ''
   for (let q = 0; q < n; q++) {
     // Sem animação, só o primeiro quadro fica visível.
     const vez = Array.from({ length: n }, (_, k) => (k === q ? 1 : 0)).join(';')
-    quadros += `<g opacity="${q === 0 ? 1 : 0}"><animate attributeName="opacity" calcMode="discrete" values="${vez}" dur="${n / fps}s" repeatCount="indefinite"/>${caminhos(desenhar(acao, q).px)}</g>`
+    quadros += `<g opacity="${q === 0 ? 1 : 0}"><animate attributeName="opacity" calcMode="discrete" values="${vez}" dur="${n / fps}s" repeatCount="indefinite"/>${caminhos(desenhar(acao, q, { fase: id }).px)}</g>`
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${LADO} ${LADO}" width="144" height="144" shape-rendering="crispEdges">${quadros}</svg>`
-  prontos.set(h, svg)
+  prontos.set(chave, svg)
   return svg
 }
 
@@ -195,7 +203,41 @@ export function ondeRoda(telas: readonly string[], entrada = ''): 'app' | 'termi
   return telas.includes('desktop') || entrada === 'claude-desktop' ? 'app' : ''
 }
 
-/** O que o programa da área de trabalho lê, um arquivo por sessão. `em` é a última atividade. */
-export function recado(sessao: string, onde: 'app' | 'terminal', humor: Humor, subagentes: number, golpes: number, em: number): string {
-  return JSON.stringify({ v: 2, sessao, onde, humor, subagentes, golpes, em })
+/** As linhas do painel sobre a vida do Broto: fase, convivência, saúde e coleção. */
+export function contarVida(v: Vida): string[] {
+  const m = v.memoria
+  if (!m) return []
+  const fase = FASES[m.fase]
+  const proxima = FASES[m.fase + 1]
+  const n = (x: number) => x.toLocaleString('pt-BR')
+  let cresce = ''
+  if (proxima) cresce = m.linhas >= proxima.min ? ' · cresce no próximo dia de uso' : ' · ' + proxima.nome + ' com ' + n(proxima.min)
+  const linhas = [
+    (fase?.nome ?? '') + ' · ' + n(m.linhas) + (m.linhas === 1 ? ' linha' : ' linhas') + ' de código' + cresce,
+    'Jeito: ' + NOME_JEITO[JEITOS[m.jeito] ?? 'curioso'] + ' · ' + m.dias + (m.dias === 1 ? ' dia juntos' : ' dias juntos'),
+  ]
+  if (v.saude !== 'bem') linhas.push(EXPLICA_SAUDE[v.saude])
+  const tem = PRESENTES.flatMap((nome, i) => (m.presentes[i] ? [nome + (m.presentes[i] > 1 ? ' ×' + m.presentes[i] : '')] : []))
+  if (tem.length) linhas.push('Presentes: ' + tem.join(', '))
+  return linhas
 }
+
+/** O que o programa da área de trabalho lê, um arquivo por sessão. */
+export type Recado = {
+  sessao: string
+  onde: 'app' | 'terminal'
+  humor: Humor
+  subagentes: number
+  /** Ações de agente desde o começo da sessão. */
+  golpes: number
+  /** Há ação de agente em andamento agora. */
+  agindo: boolean
+  fase: number
+  jeito: number
+  saude: Saude
+  novidade: { tipo: string; em: number }
+  /** Última atividade. */
+  em: number
+}
+
+export const recado = (r: Recado): string => JSON.stringify({ v: 3, ...r })

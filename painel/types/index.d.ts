@@ -46,6 +46,29 @@ export type Seiva = {
   lidoEm: number
 }
 
+export type Saude = 'bem' | 'resfriado' | 'cansado' | 'cheio'
+
+/** O que fica guardado entre sessões, um por projeto: só números. */
+export type Memoria = {
+  fase: number
+  jeito: number
+  /** Dias de uso, e o último deles. */
+  dias: number
+  dia: number
+  linhas: number
+  commits: number
+  /** Quantos de cada, na ordem de PRESENTES. */
+  presentes: number[]
+}
+
+/** O Broto deste projeto: o que ele lembra e como está. */
+export type Vida = {
+  memoria: Memoria | null
+  saude: Saude
+  /** Última coisa a mostrar: nasceu, cresceu, voltou, commit ou presente-<nome>. */
+  novidade: { tipo: string; em: number }
+}
+
 declare module 'claude-code' {
   interface PluginState {
     'seiva-painel': {
@@ -53,6 +76,7 @@ declare module 'claude-code' {
       subagentes: Shaped<Subagente[]>
       seiva: Shaped<Seiva>
       relogio: Shaped<number>
+      vida: Shaped<Vida>
     }
   }
 }

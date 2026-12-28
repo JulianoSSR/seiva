@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('broto', {
   ao: (canal, fn) => {
-    if (['clique', 'estado', 'ajuste'].includes(canal)) ipcRenderer.on(canal, (_, dado) => fn(dado))
+    if (['clique', 'estado', 'ajuste', 'tecla', 'ponteiro', 'janela'].includes(canal)) ipcRenderer.on(canal, (_, dado) => fn(dado))
   },
   pronto: () => ipcRenderer.send('pronto'),
 })

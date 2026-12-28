@@ -1,6 +1,7 @@
 // O jogo: física, decisões do Broto e tudo que aparece na tela. Desenha numa grade de
 // pontos grandes (a tela dividida pelo tamanho escolhido), ampliada em blocos exatos.
 import { ACOES, LADO, PE_X, PE_Y, desenhar } from './sprite.js'
+import { DESVIOS, FASES, GOSTOS, JEITOS, PASSATEMPOS, criarSacola, criarTeclado, olharPara, podeChicotear } from './regras.js'
 
 const tela = document.getElementById('tela')
 const c = tela.getContext('2d')
@@ -16,6 +17,10 @@ const ARMA = 0.13
 const ACERTA = 0.2
 const SOLTA = 0.36
 const FIM = 0.56
+/** Altura do boneco em cada fase, do chão à ponta da cabeça. */
+const ALTURAS = [36, 46, 55, 60, 60]
+/** Cliques nele em pouco tempo até ele se deixar pegar. */
+const PEGOU = 3
 /** Trabalhando sem ação nova, ele repete a chicotada neste intervalo. */
 const RITMO = 1.5
 
@@ -39,6 +44,30 @@ let chicote = null
 let desdeGolpe = 0
 let congela = 0
 let treme = 0
+let agindo = false
+let golpesDados = 0
+/** Fase, jeito e saúde do projeto em uso. */
+let fase = 0
+let jeito = ''
+let saude = 'bem'
+/** Crescendo: pisca entre a fase velha e a nova. */
+let muda = null
+/** Reação em curso: { acao, t, dura, mimo, toa }. `toa` é passatempo: qualquer coisa interrompe. */
+let reacao = null
+let novidade = null
+let vistas = new Set()
+let mimo = ''
+let ponteiro = null
+let paradoHa = 0
+let veloz = 0
+let olharTecla = null
+let calmaHa = 0
+let cliques = []
+let janela = null
+let espirra = 6
+const teclado = criarTeclado()
+const desvio = criarSacola(DESVIOS)
+let passatempo = criarSacola(PASSATEMPOS)
 let plataformas = []
 let pontos = []
 let letreiros = []
@@ -47,11 +76,11 @@ let T = 0
 
 // ---------------------------------------------------------------- som 8 bits
 let audio
-function estalo(forte) {
+function estalo() {
   if (!som) return
   audio ??= new AudioContext()
   const t = audio.currentTime
-  const vol = forte ? 0.22 : 0.13
+  const vol = 0.22
   const tom = (tipo, f0, f1, ini, dur, v) => {
     const o = audio.createOscillator()
     const g = audio.createGain()
@@ -145,15 +174,16 @@ function poeira(x, y, n) {
 }
 
 // ---------------------------------------------------------------- chicote
-function chicotear(x, y, clique) {
-  chicote = { x, y, t: 0, clique, bateu: false }
+function chicotear(x, y) {
+  chicote = { x, y, t: 0, bateu: false }
+  golpesDados++
   b.lado = x < b.x ? -1 : 1
   desdeGolpe = 0
 }
 
 function impacto() {
-  const { x, y, clique } = chicote
-  estalo(clique || golpes >= 0)
+  const { x, y } = chicote
+  estalo()
   congela = 0.05
   treme = 0.12
   letreiros.push({ x: limitar(x + 13, 4, W - 34), y: limitar(y - 14, 12, H - 6), t: 0 })
@@ -164,27 +194,136 @@ function impacto() {
   }
 }
 
+// ---------------------------------------------------------------- reações
+function reagir(acao, dura, extra = {}) {
+  reacao = { acao, t: 0, dura, ...extra }
+  calmaHa = 0
+}
+
+const parar = () => {
+  if (b.noChao && b.plat === null) b.rota = []
+}
+
+/** Clicaram nele: tenta escapar de um jeito diferente a cada vez. */
+function desviar(x) {
+  cliques = [...cliques.filter(t => T - t < 2.5), T]
+  parar()
+  if (cliques.length >= PEGOU) {
+    cliques = []
+    return reagir('erro', 1.8)
+  }
+  const qual = desvio()
+  // Foge para o lado oposto ao clique; na beirada, passa por baixo dele.
+  let para = x < b.x ? 1 : -1
+  if (b.x + para * 90 < 24 || b.x + para * 90 > W - 24) para = -para
+  b.lado = qual === 'fugir' ? para : x < b.x ? -1 : 1
+  if (qual === 'abaixar') reagir('abaixar', 0.8)
+  else if (qual === 'inclinar') reagir('inclinar', 0.8)
+  else if (qual === 'fugir') {
+    irPara(b.x + para * rnd(90, 150), CHAO, true)
+    reagir('fugir', 1.1, { anda: true })
+  } else if (b.noChao) {
+    b.rota = []
+    saltar({ x: limitar(b.x + para * 45, 24, W - 24), y: CHAO })
+    reagir('susto', 0.6, { anda: true })
+  }
+}
+
+const FESTAS = { nasceu: 'contente', voltou: 'carinho', commit: 'vencer', cresceu: 'vencer' }
+/** Mostra a novidade quando está livre: não corta chicotada nem pedido à pessoa. */
+function festejar() {
+  if (!novidade || (reacao && !reacao.toa) || chicote || !b.noChao || b.humor === 'esperando') return
+  const tipo = novidade
+  novidade = null
+  parar()
+  if (tipo.startsWith('presente-')) reagir('presente', 4, { mimo: tipo.slice(9) })
+  else reagir(FESTAS[tipo] ?? 'contente', 2.5)
+  if (tipo !== 'commit') return
+  for (let i = 0; i < 12; i++) pontos.push({ tipo: 'faisca', x: b.x, y: b.y - 50, vx: rnd(-90, 90), vy: rnd(-140, -30), vida: rnd(0.4, 0.8), t: 0, cor: ['#8fdc55', '#ffd23f', '#ff9ac0'][i % 3] })
+}
+
+/** O que ele inventa quando ninguém precisa dele, sorteado conforme o jeito. */
+function brincar() {
+  switch (passatempo()) {
+    case 'passear': return irPara(rnd(30, W - 30), CHAO, false)
+    case 'correr': return irPara(rnd(30, W - 30), CHAO, true)
+    case 'plataforma': return irPara(rnd(40, W - 40), rnd(H * 0.22, CHAO - 50), false)
+    case 'espiar': {
+      // Vai até a borda da tela e olha para fora.
+      irPara(b.x < W / 2 ? 24 : W - 24, CHAO, false)
+      b.rota.push({ tipo: 'faz', acao: 'espiar', dura: 3 })
+      return
+    }
+    case 'janela': {
+      // Senta no alto da janela do Claude, se houver espaço em cima dela.
+      if (!janela || janela.y < 70 || janela.y > CHAO - 40) return irPara(rnd(30, W - 30), CHAO, false)
+      irPara(rnd(janela.x + 30, janela.x + janela.largura - 30), janela.y, false)
+      b.rota.push({ tipo: 'faz', acao: 'espiar', dura: 6 })
+      return
+    }
+    case 'dancar': return reagir('dancar', 3, { toa: true })
+    case 'malabar': return reagir('malabar', 3.5, { toa: true })
+    case 'cochilar': return reagir('dormir', 6, { toa: true })
+  }
+}
+
+/** Para onde os olhos vão: a seta apertada vence o ponteiro. */
+function olhar() {
+  if (olharTecla && T < olharTecla.ate) return olharTecla.para
+  if (!ponteiro) return undefined
+  const [x, y] = olharPara(ponteiro.x - b.x, ponteiro.y - (b.y - ALTURAS[fase] * 0.62))
+  return [x * b.lado, y]
+}
+
+/** Carinho com o ponteiro parado nele, susto quando passa voando. */
+const emCima = p => Math.abs(p.x - b.x) < 9 + 9 * (ALTURAS[fase] / 60) && p.y < b.y + 3 && p.y > b.y - ALTURAS[fase] - 8
+function sentirPonteiro(dt) {
+  paradoHa += dt
+  veloz = Math.max(0, veloz - dt * 4000)
+  if (!ponteiro || (reacao && !reacao.toa) || chicote || !b.noChao || b.humor === 'esperando') return
+  if (emCima(ponteiro) && paradoHa > 0.7 && !ponteiro.acariciou) {
+    ponteiro.acariciou = true
+    parar()
+    reagir('carinho', 2.5)
+  }
+}
+
 // ---------------------------------------------------------------- decisões
 function decidir(dt) {
   const h = b.humor
+  if (muda) return
   const parado = h === 'esperando' || h === 'interrompido' || h === 'dormindo' || ((h === 'terminou' || h === 'erro') && b.desde < 4)
   if (chicote || !b.noChao || b.amassa > 0) return
-  if (golpes > 0 || (h === 'trabalhando' && desdeGolpe > RITMO)) {
+  const pode = podeChicotear({ agindo, humor: h })
+  if (!pode && golpes > 0 && desdeGolpe > 1) golpes = 0
+  // A ação que coube entre duas leituras também vale a dela.
+  if ((golpes > 0 && h !== 'esperando') || (pode && desdeGolpe > RITMO)) {
+    reacao = null
     golpes = Math.max(0, golpes - 1)
     const alto = Math.random()
     const lado = b.x < 80 ? 1 : b.x > W - 80 ? -1 : b.lado
-    chicotear(b.x + lado * rnd(52, 70), b.y - 12 - alto * 46, false)
+    chicotear(b.x + lado * rnd(52, 70), b.y - 12 - alto * 46)
+    return
+  }
+  if (reacao && !reacao.anda) {
+    b.vx = 0
     return
   }
   if (b.rota.length) {
     const p = b.rota[0]
+    if (p.tipo === 'faz') {
+      b.rota.shift()
+      b.vx = 0
+      reagir(p.acao, p.dura, { toa: true })
+      return
+    }
     if (p.tipo === 'salto') {
       b.rota.shift()
       saltar(p)
       return
     }
     const falta = p.x - b.x
-    const v = b.corre ? CORRER : ANDAR
+    const v = (b.corre ? CORRER : ANDAR) * (0.7 + 0.075 * fase) * (saude === 'bem' ? 1 : 0.6)
     if (Math.abs(falta) <= v * dt) {
       b.x = p.x
       b.vx = 0
@@ -208,14 +347,16 @@ function decidir(dt) {
   if (parado) return
   b.pausa -= dt
   if (b.pausa <= 0) {
-    if (Math.random() < 0.45) irPara(rnd(40, W - 40), rnd(H * 0.22, CHAO - 50), false)
-    else irPara(rnd(30, W - 30), CHAO, Math.random() < 0.3)
-    b.pausa = rnd(0.8, 2.6)
+    // Doente ou cansado, descansa entre um passeio curto e outro.
+    if (saude !== 'bem') irPara(b.x + rnd(-60, 60), CHAO, false)
+    else brincar()
+    b.pausa = saude === 'bem' ? rnd(0.8, 2.6) : rnd(8, 14)
   }
 }
 
 function acaoAtual() {
   if (chicote) return chicote.t < ARMA ? 'armar' : 'bater'
+  if (reacao && (b.noChao || reacao.acao !== 'fugir') && ACOES[reacao.acao]) return reacao.acao
   if (!b.noChao) return b.vy < 0 ? 'subir' : 'cair'
   if (b.amassa > 0) return 'pousar'
   if (Math.abs(b.vx) > 1) return b.corre ? 'correr' : 'andar'
@@ -223,17 +364,33 @@ function acaoAtual() {
     case 'esperando': return 'esperar'
     case 'interrompido': return 'sentar'
     case 'dormindo': return 'dormir'
-    case 'terminou': return b.desde < 4 ? 'vencer' : 'parado'
-    case 'erro': return b.desde < 4 ? 'erro' : 'pensar'
+    case 'terminou': return b.desde < 4 ? 'vencer' : descanso()
+    case 'erro': return b.desde < 4 ? 'erro' : saude === 'bem' ? 'pensar' : saude
     case 'pensando': case 'compactando': return 'pensar'
-    default: return 'parado'
+    case 'trabalhando': return 'parado'
+    default: return descanso()
   }
 }
+
+/** Parado e sem ninguém mexendo há um minuto e meio, cochila. */
+const descanso = () => (saude !== 'bem' ? saude : calmaHa > 90 && !b.rota.length ? 'dormir' : 'parado')
 
 function passo(dt) {
   T += dt
   b.desde += dt
   desdeGolpe += dt
+  calmaHa += dt
+  if (reacao && (reacao.t += dt) > reacao.dura) reacao = null
+  if (muda && (muda.t += dt) > 2) {
+    muda = null
+    reagir('vencer', 2)
+  }
+  sentirPonteiro(dt)
+  festejar()
+  if (saude === 'resfriado' && b.noChao && (espirra -= dt) < 0) {
+    espirra = rnd(5, 11)
+    for (let i = 0; i < 6; i++) pontos.push({ tipo: 'po', x: b.x + b.lado * 12, y: b.y - ALTURAS[fase] * 0.5, vx: b.lado * rnd(20, 70), vy: rnd(-15, 15), vida: rnd(0.25, 0.5), t: 0 })
+  }
   if (congela > 0) {
     congela -= dt
     return
@@ -248,10 +405,7 @@ function passo(dt) {
       impacto()
     }
     if (chicote.t >= FIM) {
-      const { x, y, clique } = chicote
       chicote = null
-      // Depois do estalo, corre para perto do clique.
-      if (clique && Math.hypot(x - b.x, y - b.y + 25) > 90 && b.noChao) irPara(x + (b.x < x ? -58 : 58), y > CHAO - 70 ? CHAO : y + 26, true)
     }
   }
   // Fica suspenso no ar enquanto chicoteia, como em jogo de plataforma.
@@ -405,10 +559,15 @@ function estrela(p) {
 }
 
 let quadroAnterior = ''
+/** Nas outras poses os olhos já têm o que fazer. */
+const OLHA = new Set(['parado', 'andar', 'subir', 'cair', 'esperar'])
 function pintarBoneco(acao, q, x, y, lado) {
-  const chave = acao + q
+  // Crescendo, alterna a fase velha e a nova cada vez mais depressa.
+  const nivel = muda && Math.floor(muda.t * muda.t * 5) % 2 === 0 ? muda.de : fase
+  const para = olhar()
+  const chave = acao + q + nivel + para + mimo
   if (chave !== quadroAnterior) {
-    pintarBoneco.r = desenhar(acao, q)
+    pintarBoneco.r = desenhar(acao, q, { fase: FASES[nivel].id, olhar: OLHA.has(acao) ? para : undefined, mimo })
     cb.putImageData(new ImageData(new Uint8ClampedArray(pintarBoneco.r.px.buffer), LADO, LADO), 0, 0)
     quadroAnterior = chave
   }
@@ -447,6 +606,7 @@ function pintar() {
   }
 
   const acao = acaoAtual()
+  if (reacao?.mimo) mimo = reacao.mimo
   if (acao !== b.acao) {
     b.acao = acao
     b.q = 0
@@ -457,7 +617,7 @@ function pintar() {
   if (chicote) corda(x + (r.maoX - PE_X) * b.lado, y + r.maoY - PE_Y)
 
   const cx = x + b.lado * 14
-  const topo = y - 78
+  const topo = y - ALTURAS[fase] - 18
   const sobe = Math.round(Math.abs(Math.sin(T * 5)) * 3)
   if (acao === 'esperar') {
     balao(cx, topo - sobe, (X, Y) => {
@@ -471,13 +631,13 @@ function pintar() {
   } else if (acao === 'dormir') {
     for (let i = 0; i < 2; i++) {
       const f = (T * 0.5 + i * 0.5) % 1
-      if (f < 0.85) carimbo(cx + Math.sin(f * 6) * 3 + i * 3, y - 48 - f * 24, Z, { '#': PRETO, o: '#fff' })
+      if (f < 0.85) carimbo(cx + Math.sin(f * 6) * 3 + i * 3, y - ALTURAS[fase] * 0.8 - f * 24, Z, { '#': PRETO, o: '#fff' })
     }
   } else if (acao === 'erro') {
     for (let i = 0; i < 3; i++) {
       const a = T * 5 + (i * Math.PI * 2) / 3
       const ex = x + Math.cos(a) * 15
-      const ey = y - 60 + Math.sin(a) * 4
+      const ey = y - ALTURAS[fase] + Math.sin(a) * 4
       ponto(ex - 2, ey - 1, 5, 3, PRETO)
       ponto(ex - 1, ey - 2, 3, 5, PRETO)
       ponto(ex - 1, ey, 3, 1, '#ffe45c')
@@ -529,10 +689,56 @@ window.broto.ao('ajuste', a => {
   medir()
   CHAO = Math.round((a.chao * escala) / E)
 })
+function acordar() {
+  calmaHa = 0
+  if (reacao?.acao === 'dormir') reacao = null
+}
+const naGrade = p => ({ x: (p.x * escala) / E, y: (p.y * escala) / E })
 window.broto.ao('clique', p => {
-  golpes = 0
-  chicotear((p.x * escala) / E, (p.y * escala) / E, true)
+  const c = naGrade(p)
+  calmaHa = 0
+  if (chicote || muda) return
+  if (emCima(c)) desviar(c.x)
+  // Longe dele, às vezes vai ver o que foi. Nunca com chicote.
+  else if (livre() && Math.random() < 0.3) irPara(c.x + (b.x < c.x ? -30 : 30), CHAO, false)
 })
+window.broto.ao('ponteiro', p => {
+  const c = naGrade(p)
+  if (ponteiro) veloz = Math.max(veloz, Math.hypot(c.x - ponteiro.x, c.y - ponteiro.y) / 0.06)
+  const passou = ponteiro && Math.min(ponteiro.x, c.x) < b.x + 20 && Math.max(ponteiro.x, c.x) > b.x - 20 && Math.abs(c.y - b.y + 30) < 50
+  ponteiro = { ...c, acariciou: ponteiro?.acariciou === true && emCima(c) }
+  paradoHa = 0
+  acordar()
+  if (passou && veloz > 1500 && livre()) reagir('inclinar', 0.6)
+  if (livre() && Math.abs(c.x - b.x) > 14 && Math.abs(b.vx) < 1 && !b.rota.length) b.lado = Math.sign(c.x - b.x)
+})
+window.broto.ao('janela', j => {
+  janela = j && { ...naGrade(j), largura: (j.largura * escala) / E }
+})
+window.broto.ao('tecla', tipo => {
+  acordar()
+  const r = teclado(tipo, performance.now())
+  if (!r) return
+  if (r.olhar) {
+    olharTecla = { para: [Math.abs(r.olhar[0]), r.olhar[1]], ate: T + 0.9 }
+    if (r.olhar[0] && livre()) {
+      parar()
+      b.pausa = Math.max(b.pausa, 1)
+      b.lado = r.olhar[0]
+    }
+  } else if (!livre()) return
+  else if (r.reacao === 'enter') {
+    reacao = null
+    if (b.noChao && !b.plat) saltar({ x: b.x, y: CHAO })
+  } else {
+    parar()
+    reagir(r.reacao, 1.5)
+  }
+})
+/** Livre para brincar: sem chicote, sem outra reação e sem pedido à pessoa. */
+const livre = () => !chicote && !muda && b.noChao && (!reacao || reacao.toa || reacao.acao === 'digitar') && b.humor !== 'esperando'
+/** Só para a captura de conferência: onde ele está e quantas chicotadas deu. */
+window.brotoAqui = () => ({ x: (b.x * E) / escala, y: ((b.y - ALTURAS[fase] / 2) * E) / escala, golpesDados })
 window.broto.ao('estado', s => {
   if (s.humor !== b.humor) {
     b.humor = s.humor
@@ -540,6 +746,26 @@ window.broto.ao('estado', s => {
     if (s.humor === 'esperando' || s.humor === 'terminou') b.rota = b.noChao ? [] : b.rota
   }
   subagentes = s.subagentes
+  agindo = s.agindo
+  if (s.saude !== saude && s.saude !== 'bem') {
+    // Não está bem: larga o passeio e senta um pouco.
+    if (b.noChao) b.rota = []
+    b.pausa = 8
+  }
+  saude = s.saude
+  if (s.fase !== fase) {
+    // Cresceu na frente da pessoa: mostra a troca. Outro projeto: troca direto.
+    if (s.novidade?.tipo === 'cresceu' && !vistas.has(s.novidade.id)) muda = { de: Math.max(0, s.fase - 1), t: 0 }
+    fase = limitar(s.fase, 0, FASES.length - 1)
+  }
+  if (JEITOS[s.jeito] !== jeito) {
+    jeito = JEITOS[s.jeito] ?? JEITOS[0]
+    passatempo = criarSacola(PASSATEMPOS, GOSTOS[jeito])
+  }
+  if (s.novidade && !vistas.has(s.novidade.id)) {
+    vistas.add(s.novidade.id)
+    if (!muda) novidade = s.novidade.tipo
+  }
   golpes = Math.min(4, golpes + s.golpes)
 })
 
@@ -557,7 +783,7 @@ function laco(agora) {
     mudou = true
   }
   // Parado, só redesenha quando o quadro do sprite muda: não gasta placa de vídeo à toa.
-  const agitado = chicote || !b.noChao || Math.abs(b.vx) > 1 || b.amassa > 0 || pontos.length || letreiros.length || plataformas.some(p => p.some || p.idade < 0.2)
+  const agitado = chicote || muda || !b.noChao || Math.abs(b.vx) > 1 || b.amassa > 0 || pontos.length || letreiros.length || plataformas.some(p => p.some || p.idade < 0.2)
   if (mudou && (agitado || agora - pintado > 90)) {
     pintar()
     pintado = agora
