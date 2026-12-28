@@ -26,6 +26,8 @@ python3 <skill>/scripts/nuvem.py guardar <pasta-de-trabalho>/tarefas/<tarefa>
 
 Os scripts não fazem commit nem push. Se o projeto proíbe commit pelo agente, na nuvem isso é uma decisão da pessoa: autorizar commit e push só na branch da sessão, ou aceitar que o trabalho não sobrevive. Pergunte antes de começar a construir, não no fim. A liberação precisa estar nas regras versionadas do projeto (`CLAUDE.md`): a sessão na nuvem não vê a conversa nem a memória da máquina local. Se a regra diz que só a pessoa a edita, entregue o texto pronto e não edite.
 
+Antes do primeiro commit na nuvem, confira o autor (`git config user.name` e `user.email`) e o nome da branch: o ambiente pode trazer os dele. Se o projeto não aceita assinatura de IA, use a identidade que a pessoa indicar e uma branch com o nome do assunto, quando o ambiente deixar trocar. Se não deixar, avise antes de enviar. A mensagem do commit e todo texto entregue seguem as regras de escrita do projeto, com a skill de escrita que ele indicar.
+
 O plano e a janela de uso são os mesmos da máquina local: sessão na nuvem em paralelo gasta da mesma conta.
 
 ## Memória do projeto
@@ -55,7 +57,7 @@ Sessão que não usa a Seiva só lê a memória se o projeto mandar. A linha par
 ## Limites
 
 - `restaurar` precisa do commit da base; clone raso pede `git fetch --unshallow`.
-- Arquivo acima de 1 MB e link simbólico não viajam; o `conferir` os lista como perda.
+- Arquivo acima de 1 MB e link simbólico não viajam; o `conferir` os lista como perda. O `estado.json` tem limite próprio, de 20 MB; acima dele o `guardar` recusa e a cópia anterior fica intacta.
 - Binário não viaja, porque não dá para procurar segredo nele. Segredo escondido em base64 dentro de um texto não é reconhecido.
 - `guardar` compara conteúdo: se a cópia mudou em outra máquina, recusa. Juntar as duas versões é trabalho manual.
 - `julianossr.md` (aprendizado privado) não é copiado.
