@@ -159,13 +159,13 @@ test('cada ação de agente, até de subagente, vira uma chicotada para a área 
   })
   // Uma ação de verdade demora: dá tempo de gravar que ela está em andamento.
   on('tool.call', async () => {
-    for (let i = 0; i < 50; i++) await Promise.resolve()
+    for (let i = 0; i < 400; i++) await Promise.resolve()
     return { result: {} }
   })
   await $.session.start({ cwd: '/x', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'ls' })
   await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'sub-1' })
-  for (let i = 0; i < 50; i++) await Promise.resolve()
+  for (let i = 0; i < 400; i++) await Promise.resolve()
   const ultimo = gravados.at(-1)
   expect(ultimo?.caminho).toBe('/mnt/c/Users/eu/AppData/Local/Broto/estado/abc-1.json')
   expect(ultimo?.dado.golpes).toBe(2)
@@ -262,6 +262,48 @@ test('abre com o Claude, não insiste, respeita quem fechou e se despede no fim'
   expect(abriu.at(-1)).toBe('abrir')
   await $.session.end({ reason: 'other', sessionId: 'abc-1', resume: { id: 'abc-1' } } as never)
   expect(apagados.at(-1)).toBe('/mnt/c/Users/eu/AppData/Local/Broto/estado/abc-1.json')
+})
+
+test('instalado com a sessão aberta, sem session.start, o plugin se liga e o Broto volta na mensagem', async ($, on) => {
+  let agora = AGORA
+  const abriu: string[] = []
+  const gravados: string[] = []
+  const calma = async () => {
+    for (let i = 0; i < 400; i++) await Promise.resolve()
+  }
+  on('clock.now', () => ({ value: agora }))
+  on('clock.every', () => ({ value: undefined }))
+  on('command.register', () => ({ value: { command: 'seiva-painel' } }))
+  on('session.id', () => ({ value: 'abc-2' }))
+  on('session.repo', () => ({ value: null }))
+  on('session.root', () => ({ value: '/x' }))
+  on('env.get', () => ({ value: undefined }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('fs.exists', (_, e) => ({ value: !e.path.endsWith('/dispensado') && e.path.startsWith('/mnt/c/') }))
+  on('fs.stat', () => {
+    throw new Error('não está aberto')
+  })
+  on('fs.write', (_, e) => {
+    gravados.push(e.path)
+    return { value: undefined }
+  })
+  on('process.run', (_, e) => {
+    if (e.argv.join(' ').includes('Start-Process')) abriu.push('abrir')
+    return { value: { exitCode: 0, stdout: 'C:\\Users\\eu\\AppData\\Local\r\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  const falar = async () => {
+    await $.prompt.submit({ text: 'oi' } as never)
+    await calma()
+  }
+  await falar()
+  expect(abriu).toEqual(['abrir'])
+  expect(gravados.at(-1)).toBe('/mnt/c/Users/eu/AppData/Local/Broto/estado/abc-2.json')
+  await falar()
+  expect(abriu).toEqual(['abrir']) // uma tentativa por minuto
+  agora += 61_000
+  await falar()
+  expect(abriu).toEqual(['abrir', 'abrir'])
 })
 
 test('a vida do Broto no painel: fase, dias, doença explicada e presentes', () => {

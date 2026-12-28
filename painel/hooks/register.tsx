@@ -58,6 +58,8 @@ let contouEm = 0
 /** Última atividade da sessão; o sinal de vida não mexe nela. */
 let ativoEm = 0
 let tentouEm = 0
+/** O que só se faz uma vez por processo; a promessa evita repetir. */
+let ligado: Promise<void> | null = null
 /** Uma gravação por vez; a última pedida vence. */
 let gravando = false
 let deNovo = false
@@ -146,6 +148,35 @@ async function chamar($: Dolar) {
   } catch {
     // O Broto é enfeite: se não abrir, o agente segue.
   }
+}
+
+/**
+ * Liga o plugin no primeiro evento que chegar. Instalado com a sessão já aberta,
+ * ele não recebe `session.start`, e sem isto ficaria mudo até a próxima sessão.
+ */
+function acordar($: Dolar): Promise<void> {
+  return (ligado ??= ligar($).catch(() => undefined))
+}
+
+async function ligar($: Dolar) {
+  await $.command.register({ name: 'seiva-painel', description: 'Abre o painel da Seiva com o Broto' })
+  await $.command.register({ name: 'seiva-broto', description: 'Abre ou fecha o Broto que anda pela área de trabalho' })
+  sessao = (await $.session.id().catch(() => '')).replace(/[^\w-]/g, '')
+  casa = await acharCasa($).catch(() => null)
+  void atualizarSeiva($)
+  void crescer($)
+  $.clock.every(SINAL_MS, () => void avisar($, false))
+  $.clock.every(VOLTA_MS, () => {
+    void atualizarSeiva($)
+    void examinar($).catch(() => undefined)
+    void $.clock.now().then(agora => update($, relogio, () => agora))
+  })
+}
+
+/** Traz o Broto de volta à tela, ligando antes o plugin se ainda não estiver ligado. */
+async function trazer($: Dolar) {
+  if (!ligado) await acordar($)
+  await chamar($)
 }
 
 async function mudar($: Dolar, humor: Humor, detalhe = '') {
@@ -260,28 +291,19 @@ async function atualizarSeiva($: Dolar) {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'seiva-painel', description: 'Abre o painel da Seiva com o Broto' })
-    await $.command.register({ name: 'seiva-broto', description: 'Abre ou fecha o Broto que anda pela área de trabalho' })
     void $.ui.open({ id: PAINEL, title: TITULO })
-    sessao = (await $.session.id().catch(() => '')).replace(/[^\w-]/g, '')
-    casa = await acharCasa($).catch(() => null)
+    await acordar($)
     await mudar($, 'ocioso')
     void chamar($)
-    void atualizarSeiva($)
-    void crescer($)
-    $.clock.every(SINAL_MS, () => void avisar($, false))
-    $.clock.every(VOLTA_MS, () => {
-      void atualizarSeiva($)
-      void examinar($).catch(() => undefined)
-      void $.clock.now().then(agora => update($, relogio, () => agora))
-    })
     return next(e)
   })
 
   // No app, a tela só se liga à sessão depois que ela começa.
   on('session.attach', async ($, e, next) => {
     const r = await next(e)
-    void avisar($, false).then(() => chamar($))
+    void acordar($)
+      .then(() => avisar($, false))
+      .then(() => chamar($))
     return r
   })
 
@@ -320,6 +342,8 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
+    // Mensagem nova é prova de Claude aberto: se o Broto não estiver na tela, volta.
+    void trazer($)
     await mudar($, 'pensando')
     return next(e)
   })
@@ -328,7 +352,7 @@ export const register: Register = on => {
     // Toda ação de qualquer agente vale uma chicotada, a dos subagentes também.
     const pergunta = String(e.tool) === 'AskUserQuestion'
     if (!pergunta) golpes++
-    void chamar($)
+    void trazer($)
     // Só o agente principal muda a cara; as gotinhas já contam os outros.
     const dono = 'agentId' in e && e.agentId ? String(e.agentId) : ''
     const vez = Symbol()

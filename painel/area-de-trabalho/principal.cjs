@@ -35,6 +35,22 @@ if (!app.requestSingleInstanceLock() || process.argv.includes('--fechar')) app.q
 else {
   let janela
   let bandeja
+  let saindo = false
+  const relogios = []
+
+  /** Relógio que para antes de a janela sumir: depois disso, qualquer uso dela dá erro. */
+  const repetir = (fazer, ms) => relogios.push(setInterval(() => saindo || fazer(), ms))
+
+  /** Toda saída passa por aqui: Claude fechado, menu, --fechar ou janela encerrada pelo Windows. */
+  function parar() {
+    if (saindo) return
+    saindo = true
+    relogios.forEach(clearInterval)
+    fs.rmSync(ABERTO, { force: true })
+    // Se o Electron demorar a sair, encerra à força: Broto preso impede o próximo de abrir.
+    setTimeout(() => app.exit(0), 2000)
+  }
+  app.on('before-quit', parar)
 
   app.on('second-instance', (_, argv) => {
     if (argv.includes('--fechar')) app.quit()
@@ -45,6 +61,7 @@ else {
   }
 
   const ajustar = () => {
+    if (saindo) return
     const d = screen.getPrimaryDisplay()
     janela.setBounds(d.bounds)
     // O chão é o alto da barra de tarefas.
@@ -73,6 +90,7 @@ else {
       title: 'Broto',
       webPreferences: { preload: path.join(__dirname, 'ponte.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
     })
+    janela.on('closed', parar)
     janela.setIgnoreMouseEvents(true)
     janela.setAlwaysOnTop(true, 'screen-saver')
     janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -96,7 +114,7 @@ else {
     let enviado = ''
     let frente = null
     let volta = 0
-    setInterval(() => {
+    repetir(() => {
       p = screen.getCursorScreenPoint()
       const b = janela.getBounds()
       const v = GetAsyncKeyState(BOTAO_ESQUERDO)
@@ -142,7 +160,7 @@ else {
   function acompanharClaude() {
     let volta = 0
     let faltas = 0
-    setInterval(() => {
+    repetir(() => {
       faltas = claudeAberto() ? 0 : faltas + 1
       // Uma falta só pode ser o arquivo no meio da gravação.
       if (faltas === 1) return
@@ -152,13 +170,12 @@ else {
         app.quit()
       } else if (volta++ % 5 === 0) fs.writeFileSync(ABERTO, '')
     }, 1000)
-    app.on('will-quit', () => fs.rmSync(ABERTO, { force: true }))
   }
 
   function ouvirAgentes() {
     const vistos = new Map()
     let ultimo = ''
-    setInterval(() => {
+    repetir(() => {
       const r = juntar(lerPasta(PASTA, Date.now()), vistos, Date.now())
       const chave = JSON.stringify({ ...r, golpes: 0 })
       if (r.golpes > 0 || chave !== ultimo) mandar('estado', r)
