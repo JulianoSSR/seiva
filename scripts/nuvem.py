@@ -18,6 +18,7 @@ import memoria
 from memoria import Invalid
 
 MAX_ARQUIVO = 1_000_000   # bytes: acima disso o arquivo fica de fora, com aviso
+MAX_ESTADO = 20_000_000   # o estado.json carrega a foto da base e sem ele nada restaura: limite próprio
 DO_TRABALHO = ("perfil.md", "ajustes.json")
 ELO = ".copia"             # na tarefa local: impressão da última cópia que ela viu; não viaja
 
@@ -33,8 +34,9 @@ def arquivos(pasta):
         if path.is_symlink():
             fora.append(rel + " (link)")
         elif path.is_file() and not path.name.endswith(".lock") and rel != ELO:
-            if path.stat().st_size > MAX_ARQUIVO:
-                fora.append(rel + " (maior que 1 MB)")
+            limite = MAX_ESTADO if rel == "estado.json" else MAX_ARQUIVO
+            if path.stat().st_size > limite:
+                fora.append("%s (maior que %d MB)" % (rel, limite // 1_000_000))
             else:
                 dados = path.read_bytes()
                 if b"\0" in dados:  # inclui UTF-16: não dá para procurar segredo
@@ -101,6 +103,9 @@ def guardar(raiz, tarefa, revisado="", forcar=False):
                 raise Invalid("a cópia guardada mudou em outra máquina desde a última vez que esta tarefa a viu; "
                               "compare as duas, e --forcar só se a local for a certa")
         levar, fora = arquivos(tarefa)
+        if "estado.json" not in levar:
+            raise Invalid("nada foi copiado; sem o estado.json a tarefa não restaura, e ele não pode viajar: " +
+                          ", ".join(f for f in fora if f.startswith("estado.json ")))
         extras = {n: (tarefa.parent.parent / n).read_bytes() for n in DO_TRABALHO
                   if (tarefa.parent.parent / n).is_file()}
         elos = {n: tarefa.parent.parent / (ELO + "-" + n) for n in extras}

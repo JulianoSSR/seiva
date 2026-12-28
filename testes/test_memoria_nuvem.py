@@ -289,6 +289,22 @@ class Nuvem(Base):
             n.guardar(self.repo, self.tarefa)
         self.assertEqual("novo da outra máquina\n", copia.read_text())
 
+    def test_estado_grande_viaja_e_o_que_nao_cabe_preserva_a_copia(self):
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        self.quieto(e.mark, self.tarefa, "3", "feita", ["plano.md"], evidence="linha ok " * 150000)
+        self.assertGreater((self.tarefa / "estado.json").stat().st_size, n.MAX_ARQUIVO)
+        self.quieto(n.guardar, self.repo, self.tarefa)
+        outro = self.viajar()
+        self.quieto(n.restaurar, outro, self.tarefa.name, outro / ".seiva")
+        self.assertEqual("feita", e.readstate(outro / ".seiva/tarefas" / self.tarefa.name)["stages"]["3"]["status"])
+        copia = self.repo / m.PASTA / "tarefas" / self.tarefa.name
+        antes = n.impressao({p.name: p.read_bytes() for p in copia.iterdir()})
+        (self.tarefa / "plano.md").write_text("mudou\n")
+        with mock.patch.object(n, "MAX_ESTADO", 1_000_000):
+            with self.assertRaisesRegex(m.Invalid, "nada foi copiado.*estado.json"):
+                n.guardar(self.repo, self.tarefa, "", True)
+        self.assertEqual(antes, n.impressao({p.name: p.read_bytes() for p in copia.iterdir()}))
+
     def test_perfil_igual_ao_restaurar_conta_como_visto(self):
         self.quieto(n.guardar, self.repo, self.tarefa)
         outro = self.viajar()
