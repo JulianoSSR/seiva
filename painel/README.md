@@ -92,7 +92,7 @@ bash painel/area-de-trabalho/instalar.sh
 
 Com o plugin instalado, o Broto aparece quando você abre uma sessão e some quando o Claude fecha. Ele nunca começa sozinho com o Claude fechado:
 
-- No app, ele fica enquanto houver sessão ativa e a janela do Claude existir. Minimizada, ele continua; fechada para perto do relógio, ele sai em cerca de dois segundos.
+- No app, ele fica enquanto houver sessão ativa e a janela do Claude existir. Minimizada, ele continua; fechada para perto do relógio, ele sai em cerca de dois segundos. Quando a janela reabre e há sessão ativa, ele volta em cerca de 20 segundos, ou em até um minuto e meio se tinha acabado de abrir. Para isso, com o Broto fora da tela, uma das sessões pergunta ao Windows a cada 15 segundos se a janela existe; a consulta usa cerca de 50 ms de processador e termina.
 - No terminal ou no VS Code, ele sai cerca de dois segundos depois do fim da sessão. Se a sessão cair sem avisar, sai em menos de 20 segundos.
 - Sessão sem ninguém olhando, como `claude -p`, não abre o Broto.
 
@@ -139,7 +139,7 @@ node --test painel/area-de-trabalho/*.test.*
 
 `hooks/logica.ts` tem a parte pura: humores, leitura do `estado.json` e do `progresso.md`, e o SVG do painel. `hooks/regras.js` guarda crescimento, saúde, memória, teclas, chicote e sorteio, e `hooks/sprite.js` desenha o Broto ponto a ponto; os dois servem ao painel e à área de trabalho. `hooks/register.tsx` liga os eventos do app ao estado, desenha o painel e avisa o Broto. Os testes ficam em `tests/painel.test.tsx`.
 
-Em `area-de-trabalho/`: `jogo.js` é a física, as decisões e o desenho; `principal.cjs`, a janela transparente; `claude-aberto.cjs`, a procura pela janela do Claude; `teclas.cjs`, as seis teclas e o ritmo; `estado.cjs`, a soma das sessões e a regra de ficar ou sair. Para conferir o desenho sem olhar a tela, `electron.exe <pasta do app> --captura=<pasta>` simula tudo e grava as imagens. Depois de mudar algo, rode `instalar.sh` de novo, feche e abra o Broto.
+Em `area-de-trabalho/`: `jogo.js` é a física, as decisões e o desenho; `principal.cjs`, a janela transparente; `claude-aberto.cjs`, a procura pela janela do Claude; `sonda.cjs`, a mesma procura feita pelo plugin; `teclas.cjs`, as seis teclas e o ritmo; `estado.cjs`, a soma das sessões e a regra de ficar ou sair. Para conferir o desenho sem olhar a tela, `electron.exe <pasta do app> --captura=<pasta>` simula tudo e grava as imagens. Depois de mudar algo, rode `instalar.sh` de novo, feche e abra o Broto.
 
 Algumas restrições do painel que já custaram uma tentativa:
 

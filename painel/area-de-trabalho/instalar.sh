@@ -8,7 +8,7 @@ powershell=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
 cd /mnt/c
 base="$(wslpath "$("$powershell" -NoProfile -Command '$env:LOCALAPPDATA' | tr -d '\r')")/Broto"
 mkdir -p "$base/app" "$base/estado"
-cp "$aqui"/{package.json,index.html,jogo.js,ponte.cjs,estado.cjs,claude-aberto.cjs,teclas.cjs,principal.cjs,icone.png} "$aqui/../hooks"/{sprite,regras}.js "$base/app/"
+cp "$aqui"/{package.json,index.html,jogo.js,ponte.cjs,estado.cjs,claude-aberto.cjs,teclas.cjs,sonda.cjs,principal.cjs,icone.png} "$aqui/../hooks"/{sprite,regras}.js "$base/app/"
 cd "$base/app"
 if [ ! -f node_modules/electron/dist/electron.exe ] || [ "${1:-}" = "--tudo" ]; then
   "$powershell" -NoProfile -Command 'npm.cmd install --no-fund --no-audit; if ($LASTEXITCODE -eq 0) { npx.cmd --no-install install-electron }; exit $LASTEXITCODE'

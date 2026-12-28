@@ -69,6 +69,9 @@ const POWERSHELL = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.ex
 const ABRIR =
   '$app = "$env:LOCALAPPDATA\\Broto\\app"; Start-Process -FilePath "$app\\node_modules\\electron\\dist\\electron.exe" -ArgumentList "`"$app`""'
 
+/** O Electron como Node comum, sem janela: responde em meio segundo e termina. */
+const SONDAR = 'set ELECTRON_RUN_AS_NODE=1&& cd /d %LOCALAPPDATA%\\Broto\\app&& node_modules\\electron\\dist\\electron.exe sonda.cjs'
+
 /** Acha %LOCALAPPDATA%\\Broto: direto no Windows, por /mnt/c no WSL. */
 async function acharCasa($: Dolar): Promise<string | null> {
   if (!(await $.fs.exists(CMD).catch(() => false))) return null
@@ -150,6 +153,33 @@ async function chamar($: Dolar) {
   }
 }
 
+/** Há menos de quinze segundos o Broto deu sinal ou outra sessão já procurou a janela? */
+async function recente($: Dolar, nome: string, agora: number) {
+  const s = await $.fs.stat(casa + nome).catch(() => null)
+  return !!s && Math.abs(agora - s.mtimeMs) < VOLTA_MS - 1000
+}
+
+/**
+ * Fechar a janela do Claude não encerra a sessão, e reabrir não gera evento nenhum.
+ * Por isso, com o Broto fora da tela, pergunta ao Windows se a janela voltou.
+ * Uma sessão pergunta por todas.
+ */
+async function procurar($: Dolar) {
+  if (!casa) return
+  try {
+    if ((await onde($)) !== 'app') return
+    const agora = await $.clock.now()
+    if (agora - tentouEm < REABRIR_MS) return
+    if (await $.fs.exists(casa + '/dispensado')) return
+    if ((await recente($, '/aberto', agora)) || (await recente($, '/procurou', agora))) return
+    await $.fs.write(casa + '/procurou', '')
+    const r = await $.process.run([CMD, '/d', '/c', SONDAR], { cwd: '/mnt/c', timeoutMs: 10_000 })
+    if (r.stdout.trim() === 'sim') await chamar($)
+  } catch {
+    // Sem resposta do Windows: a próxima volta pergunta de novo.
+  }
+}
+
 /**
  * Liga o plugin no primeiro evento que chegar. Instalado com a sessão já aberta,
  * ele não recebe `session.start`, e sem isto ficaria mudo até a próxima sessão.
@@ -169,6 +199,7 @@ async function ligar($: Dolar) {
   $.clock.every(VOLTA_MS, () => {
     void atualizarSeiva($)
     void examinar($).catch(() => undefined)
+    void procurar($)
     void $.clock.now().then(agora => update($, relogio, () => agora))
   })
 }

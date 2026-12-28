@@ -1,6 +1,6 @@
 {
   "name": "seiva-painel",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Painel ao lado da conversa: o Broto mostra o que o agente está fazendo, e o painel lista as tarefas e tentativas da Seiva e o uso da conta",
   "author": {
     "name": "JulianoSSR",

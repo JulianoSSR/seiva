@@ -298,13 +298,66 @@ test('instalado com a sessão aberta, sem session.start, o plugin se liga e o Br
   }
   await falar()
   expect(abriu).toEqual(['abrir'])
-  expect(gravados.at(-1)).toBe('/mnt/c/Users/eu/AppData/Local/Broto/estado/abc-2.json')
+  expect(gravados.includes('/mnt/c/Users/eu/AppData/Local/Broto/estado/abc-2.json')).toBe(true)
   await falar()
   expect(abriu).toEqual(['abrir']) // uma tentativa por minuto
   agora += 61_000
   await falar()
   expect(abriu).toEqual(['abrir', 'abrir'])
 })
+
+// Fechar a janela do Claude não encerra a sessão, e reabrir não gera evento: só o relógio percebe.
+for (const [nome, janela, aberto, procurou, esperado] of [
+  ['janela reaberta: o Broto volta sozinho', 'sim', 60_000, 60_000, [1, 1]],
+  ['janela ainda fechada: pergunta e não abre nada', 'nao', 60_000, 60_000, [1, 0]],
+  ['Broto na tela: nem pergunta', 'sim', 3_000, 60_000, [0, 0]],
+  ['outra sessão acabou de perguntar: não repete', 'sim', 60_000, 3_000, [0, 0]],
+] as const) {
+  test(nome, async ($, on) => {
+    let sondas = 0
+    let abriu = 0
+    let ligou = false
+    let soar: () => void = () => undefined
+    const calma = async () => {
+      for (let i = 0; i < 400; i++) await Promise.resolve()
+    }
+    on('clock.now', () => ({ value: AGORA }))
+    // Só o relógio de 15 s anda, uma vez, e quando o teste manda.
+    on('clock.every', async (_, e) => {
+      await new Promise<void>(r => {
+        if (e.ms === 15_000) soar = r
+      })
+      return { value: undefined }
+    })
+    on('command.register', () => ({ value: { command: 'seiva-painel' } }))
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('session.id', () => ({ value: 'abc-3' }))
+    on('session.repo', () => ({ value: null }))
+    on('session.root', () => ({ value: '/x' }))
+    on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200000 }, rateLimits: [] } }))
+    on('env.get', () => ({ value: undefined }))
+    on('session.surfaces', () => ({ value: ['desktop'] }))
+    on('fs.exists', (_, e) => ({ value: !e.path.endsWith('/dispensado') && e.path.startsWith('/mnt/c/') }))
+    // Ao abrir a sessão o Broto está na tela; os tempos do caso valem depois.
+    on('fs.stat', (_, e) => ({ value: { mtimeMs: AGORA - (!ligou ? 0 : e.path.endsWith('/procurou') ? procurou : aberto) } }) as never)
+    on('fs.write', () => ({ value: undefined }))
+    on('process.run', (_, e) => {
+      const linha = e.argv.join(' ')
+      const sonda = linha.includes('sonda.cjs')
+      if (sonda) sondas++
+      if (linha.includes('Start-Process')) abriu++
+      return { value: { exitCode: 0, stdout: sonda ? janela : 'C:\\Users\\eu\\AppData\\Local\r\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    })
+    await $.session.start({ cwd: '/x', surface: 'desktop', isInteractive: true })
+    await calma()
+    expect([sondas, abriu]).toEqual([0, 0])
+    ligou = true
+    soar()
+    for (let i = 0; i < 5; i++) await calma()
+    expect([sondas, abriu]).toEqual([...esperado])
+  })
+}
 
 test('a vida do Broto no painel: fase, dias, doença explicada e presentes', () => {
   const memoria = { fase: 1, jeito: 2, dias: 6, dia: 10, linhas: 13904, commits: 3, presentes: [2, 0, 1, 0, 0, 0, 0, 0] }
