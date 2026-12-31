@@ -9,6 +9,7 @@
   },
   "homepage": "https://github.com/JulianoSSR/seiva",
   "repository": "https://github.com/JulianoSSR/seiva",
+  "icon": "./assets/identidade/seiva-simbolo-escuro.svg",
   "license": "MIT",
   "keywords": ["orquestração", "subagentes", "revisão", "planejamento", "segurança", "português"],
   "skills": ["./"]
