@@ -237,7 +237,9 @@ def conferir(raiz, trabalho):
     ignorados = git(raiz, "-c", "core.quotepath=off", "ls-files", "-oi", "--exclude-standard", "--", memoria.PASTA)
     if ignorados is None:
         perdas.append("o git não respondeu em %s: não dá para saber o que está salvo" % raiz)
-    ignorados = (ignorados or "").splitlines()
+    # O radar fica fora do git de propósito: consentimento vale só na máquina em que a pessoa respondeu.
+    radar = memoria.PASTA + "/ferramentas/"
+    ignorados = [i for i in (ignorados or "").splitlines() if not i.startswith(radar)]
     if ignorados:
         perdas.append("%d arquivo(s) da cópia que o git ignora (git add -f): %s" % (len(ignorados), ", ".join(ignorados[:5])))
     if guardadas.is_dir():

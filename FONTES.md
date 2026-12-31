@@ -60,7 +60,7 @@ O RTK e o Context Mode foram estudados no mesmo levantamento, mas não inspirara
 
 ## O que ficou de fora, e por quê
 
-- **Hooks sempre ativos e memória contínua injetada em toda sessão** (ECC, continuous-learning): custo fixo de contexto e código de terceiro rodando a cada ferramenta. A evolução aqui é por arquivo, lido só no fechamento da tarefa.
+- **Hooks sempre ativos e memória contínua injetada em toda sessão** (ECC, continuous-learning): custo fixo de contexto e código de terceiro rodando a cada ferramenta. A evolução aqui é por arquivo, lido só no fechamento da tarefa. Hook próprio só entra com ganho de eficiência medido ([CONTRIBUTING](CONTRIBUTING.md)).
 - **Catálogos com dezenas de agentes instalados:** cada descrição instalada ocupa contexto em toda sessão. Aqui os papéis são moldes lidos sob demanda.
 - **Personas com nome e tom teatral:** não melhoram o resultado e gastam token.
 - **Prosa em caixa-alta e ameaça ("VOCÊ DEVE")**: estrutura e critério fazem o trabalho que a pressão retórica não faz.

@@ -23,7 +23,7 @@ Documentação oficial orienta a integração; a evidência local confirma se el
 
 ## Configuração e modo sequencial
 
-Adaptador carrega só quando a tarefa precisa. Não criar agentes no diretório global do usuário, não alterar configurações persistentes e não instalar hooks ou regras para toda sessão. Use ferramentas já disponíveis ou configuração temporária limitada à tarefa, quando autorizada. Referências e exemplos de adaptadores não são executados pelo simples carregamento da skill.
+Adaptador carrega só quando a tarefa precisa. Não criar agentes no diretório global do usuário, não alterar configurações persistentes e não instalar regras nem hooks para toda sessão, fora o do [radar](radar.md), que vem no plugin. Use ferramentas já disponíveis ou configuração temporária limitada à tarefa, quando autorizada. Referências e exemplos de adaptadores não são executados pelo simples carregamento da skill.
 
 Sem subagentes, o orquestrador pode executar a parte mecânica e preparar um pacote para outra sessão ou revisor. Uma releitura no mesmo contexto é autoconferência. Se a tarefa exige revisão independente e ela não existe, o portão fica pendente até receber essa revisão; o modo sequencial não dispensa qualidade nem rebaixa N3.
 

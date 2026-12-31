@@ -14,6 +14,8 @@
 | `context_limit` | 150000 | 50000–150000 | tokens de pacote + contexto acima dos quais o disparo é recusado (só pode apertar, nunca afrouxar) |
 | nota por lente | — | até 200 caracteres | aviso lido na triagem ("nesta base a lente X não achou nada em N tarefas") |
 
+**Ferramentas do [radar](radar.md).** `radar-canal.json`, ao lado, guarda as tarefas medidas e a observação de cada ferramenta que a pessoa autorizou. É arquivo separado porque `ajustes.json` viaja para a nuvem, e linha de base não pode vir de fora. Ela divide a vaga de teste com os parâmetros, um por vez, e tem regra mais dura: qualquer aumento de tokens ou quedas reverte, sem a folga de 20% e sem volta naquela versão. Quem libera o uso é o registro do radar; este arquivo só pode barrar.
+
 Fora da lista nada muda automaticamente: tetos de rodada, critérios de aprovação, independência, níveis, o detector e esta própria lista. Mudar isso é decisão do usuário ou do mantenedor.
 
 ## Como um ajuste entra e sai

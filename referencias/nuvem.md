@@ -61,4 +61,5 @@ Sessão que não usa a Seiva só lê a memória se o projeto mandar. A linha par
 - Binário não viaja, porque não dá para procurar segredo nele. Segredo escondido em base64 dentro de um texto não é reconhecido.
 - `guardar` compara conteúdo: se a cópia mudou em outra máquina, recusa. Juntar as duas versões é trabalho manual.
 - `julianossr.md` (aprendizado privado) não é copiado.
+- Catálogo e consentimento do [radar](radar.md) não viajam, de propósito. Na nuvem ele observa e começa pela linha de base.
 - Provado numa sessão real da nuvem em 2026-12-28 (memória, guardar, clonar, restaurar e medir contexto), com repositório de teste dentro da mesma máquina.

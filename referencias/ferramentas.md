@@ -1,6 +1,6 @@
 # Ferramentas do Claude por etapa
 
-Confira no ambiente antes de contar com uma ferramenta: elas mudam entre terminal, app e nuvem. Carregue só a que a etapa pede; definição de ferramenta também ocupa contexto. Nome conferido em 2026-12-28, no app desktop.
+Confira no ambiente antes de contar com uma ferramenta: elas mudam entre terminal, app e nuvem. Carregue só a que a etapa pede; definição de ferramenta também ocupa contexto. Nome conferido em 2026-12-28, no app desktop. Ferramenta que surgir depois entra pelo [radar](radar.md).
 
 | Etapa | Ferramenta | Para quê | Na nuvem |
 |---|---|---|---|

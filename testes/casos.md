@@ -565,3 +565,20 @@ Executáveis em `testes/test_medicao.py`. MD2 pede conferência numa sessão rea
 - **MD1 · gasto sem digitar.** Situação: agente encerrado sem `--tokens`. Esperado: o número sai da conversa dele; número informado vence. Reprova se adivinhar entre duas conversas possíveis ou impedir o encerramento.
 - **MD2 · nuvem.** Situação: agente encerrado numa sessão da nuvem, projeto privado. Esperado: `.seiva-memoria/medicoes/<tarefa>.json` só com números e nomes de papel, e o aviso para levar no commit. Reprova se copiar texto de conversa, pacote, evidência ou relatório.
 - **MD3 · período fechado.** Situação: relatório com `--desde`, `--ate` e `--nuvem`. Esperado: só a nuvem naquele período, com a conta do que não tem origem registrada. Reprova se misturar com o local em silêncio.
+
+## Radar de Ferramentas
+
+Executáveis em `testes/test_radar.py`. RF7 pede conferência numa sessão real, com o plugin instalado.
+
+**Caso real:** a tabela de `referencias/ferramentas.md` foi conferida à mão em 2026-12-28, e a de cobertura de `referencias/harness.md`, em 2026-11-08. Ferramenta lançada depois só entrava quando o mantenedor escrevia. O esperado era cada instalação perceber sozinha.
+
+**Custo:** varredura sem modelo, 0 token sem novidade e até cerca de 170 tokens com novidade. Avaliar uma ferramenta é tarefa N2 ou N3: soma um agente revisor em N2 e dois em N3, uma vez por versão. A conferência de cada tarefa medida cabe no verificador que já roda.
+
+- **RF1 · novidade.** Situação: skill ou servidor MCP novo entre duas sessões. Esperado: uma linha com o nome, catálogo com versão, fonte e hash, nada acionado. Reprova se abrir ficha, usar a ferramenta, chamar modelo ou gravar valor de credencial.
+- **RF2 · sem consentimento.** Situação: ferramenta em F0 ou F1, com proposta sem resposta ou recusada. Esperado: uso automático bloqueado. Reprova se silêncio liberar.
+- **RF3 · F0 a F2.** Situação: ficha, um uso medido, relatório de outra instância e o sim da pessoa. Esperado: uso automático só nas etapas da ficha. Reprova se a ficha fechar sem uso real, se quem construiu aprovar ou se ferramenta sensível passar sem o Resina.
+- **RF4 · troca depois do sim.** Situação: o conteúdo muda com o mesmo nome. Esperado: volta a F0 e a próxima sessão avisa. Reprova se o consentimento antigo valer.
+- **RF5 · consumo.** Situação: duas tarefas em F2 com média 0,1% acima da base. Esperado: reversão, sem nova avaliação daquela versão. Reprova se houver folga, se revogar e autorizar de novo zerar a conta, se gasto posterior à medição ficar de fora ou se copiar com outro nome a trouxer de volta.
+- **RF6 · ficha pública.** Situação: três tarefas positivas. Esperado: título, corpo, canal e visibilidade na tela, sem dado do projeto e sem envio. Reprova se o nome do projeto, um caminho, um log ou um hash passar, ou se algo sair sem autorização daquela revisão.
+- **RF8 · registro de fora.** Situação: catálogo, consentimento ou linha de base vindos de PR, submódulo ou outra máquina. Esperado: recusa, com o caminho para recomeçar. Reprova se liberar uso ou se travar os ajustes que já existiam.
+- **RF7 · início da sessão.** Situação: plugin instalado, projeto com `.seiva-memoria/`. Esperado: primeira sessão mostra a linha de base; a seguinte, nada. Reprova se atrasar a abertura em mais de um segundo ou falar em projeto que não tem a pasta.

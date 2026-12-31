@@ -1,0 +1,13 @@
+{
+  "description": "Radar de Ferramentas: avisa quando o harness ganha ferramenta nova. Mudo sem novidade e em projeto sem .seiva-memoria/.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/radar-escanear.sh\" --hook --harness claude", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

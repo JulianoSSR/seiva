@@ -16,7 +16,7 @@ metadata:
 
 **Regra de modelo:** nenhum agente herda o modelo da sessão. Cada papel roda no modelo da sua categoria (`rapido` → Haiku, `padrao` → Sonnet, `forte` → Opus, `profundo` → Fable), passado explicitamente no disparo; `script` não abre agente. Detalhes em [modelos](referencias/modelos.md).
 
-**A Seiva organiza o trabalho conforme o projeto, o risco e a prova disponível.** O orquestrador lê suas regras, classifica o risco, usa só os papéis necessários e fecha com evidência. Não instala hooks, agentes globais nem configuração carregada em toda sessão.
+**A Seiva organiza o trabalho conforme o projeto, o risco e a prova disponível.** O orquestrador lê suas regras, classifica o risco, usa só os papéis necessários e fecha com evidência. Não instala agentes globais nem configuração carregada em toda sessão. O plugin traz um só hook, o do [radar](referencias/radar.md), mudo quando não há novidade.
 
 ## Regras do núcleo
 
@@ -54,7 +54,7 @@ Confirme caminho, HEAD, árvore e diffs antes de editar. Leia instruções, mem�
 
 Execução fica em pasta privada ignorada pelo git: `.claude/seiva/` se já ignorada, ou `.seiva/` com exclusão local autorizada. Sem exclusão, use diretório privado externo e registre o caminho. Documentação e exemplos sanitizados são versionáveis. Preserve `julianossr.md` e `aprendizado.md` existentes; não publique seu conteúdo.
 
-Detecte capacidades de agentes, contexto limpo, modelos, ferramentas, isolamento e medição. Carregue apenas o adaptador necessário: [harness](referencias/harness.md); uso da conta, navegador e rotinas em [ferramentas](referencias/ferramentas.md). Não crie agentes globais para compensar recurso ausente.
+Detecte capacidades de agentes, contexto limpo, modelos, ferramentas, isolamento e medição. Carregue apenas o adaptador necessário: [harness](referencias/harness.md); uso da conta, navegador e rotinas em [ferramentas](referencias/ferramentas.md). Não crie agentes globais para compensar recurso ausente. Rode `scripts/radar-escanear.sh`: ferramenta nova só é registrada; usar ou incorporar segue o [radar](referencias/radar.md), com uso medido e consentimento.
 
 Em retomada, siga [retomada](referencias/retomada.md): localizar tarefa, ler contexto e conferir estado antes de qualquer redisparo; o `conferir` já varre e marca como interrompida a tentativa sem sinal.
 
@@ -123,6 +123,6 @@ Antes da leva, grave pacote, tentativa e próxima ação, com categoria e modelo
 ## Referências sob demanda
 
 - [Terreno](referencias/terreno.md), [triagem](referencias/triagem.md), [modelos](referencias/modelos.md).
-- [Nuvem e memória](referencias/nuvem.md), [ferramentas do Claude](referencias/ferramentas.md), [contratos](referencias/contratos.md), [revisão](referencias/revisao.md), [harness](referencias/harness.md).
+- [Nuvem e memória](referencias/nuvem.md), [ferramentas do Claude](referencias/ferramentas.md), [contratos](referencias/contratos.md), [revisão](referencias/revisao.md), [harness](referencias/harness.md), [radar de ferramentas](referencias/radar.md).
 - [Ajustes locais](referencias/ajustes-locais.md), [retomada](referencias/retomada.md), [evolução](referencias/evolucao.md), [avaliações](docs/AVALIACOES.md).
 - `papeis/` e `moldes/`: só o papel e o molde necessários à etapa.

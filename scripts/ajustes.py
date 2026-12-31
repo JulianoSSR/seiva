@@ -11,6 +11,8 @@ import argparse
 import contextlib
 import datetime as dt
 import fcntl
+import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -129,17 +131,20 @@ def add_evidence(work, task_id, param, value, reason):
         if any(e["task"] == task_id and e["param"] == param for e in data["evidencias"]):
             raise Invalid("esta tarefa já deu evidência para " + param)
         data["evidencias"].append({"task": task_id, "param": param, "valor": value, "motivo": reason.strip()[:300], "em": now()})
-        message = maybe_apply(data, param)
+        message = maybe_apply(work, data, param)
         save(work, data)
     return message
 
-def maybe_apply(data, param):
+def maybe_apply(work, data, param):
     evid = [e for e in data["evidencias"] if e["param"] == param and e.get("aplicada") is None]
     tasks = {e["task"] for e in evid}
     if len(tasks) < EVIDENCE_MIN:
         return "EVIDÊNCIA %s: %d de %d tarefas; nada aplicado" % (param, len(tasks), EVIDENCE_MIN)
     if data["em_teste"]:
         return "EVIDÊNCIA %s: pronta, mas há um ajuste em teste (%s); um por vez, espera a decisão" % (param, data["em_teste"]["param"])
+    tool = observing(work)
+    if tool:
+        return "EVIDÊNCIA %s: pronta, mas a ferramenta %s está em observação; um por vez (para liberar: ajustes.py retirar-ferramenta)" % (param, tool)
     last = evid[-EVIDENCE_MIN:]
     # Valor mais conservador entre as evidências: para os dois parâmetros, o mais próximo do padrão.
     default = PARAMS[param]["padrao"]
@@ -255,6 +260,216 @@ def remove_note(work, lens, reason):
         save(work, data)
     return "NOTA removida (%s)" % lens
 
+# --- ferramentas do radar -------------------------------------------------------------------
+# Ficam em radar-canal.json, e não em ajustes.json: este viaja pelo git (nuvem.py), e linha de base trazida de fora
+# decidiria a favor de uma ferramenta. O selo prende o arquivo a esta máquina e a este caminho.
+
+CANAL = "radar-canal.json"
+
+def key_path():
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "seiva" / "radar.chave"
+
+def local_key():
+    """Chave desta máquina, fora de qualquer repositório. Nunca é impressa nem copiada."""
+    path = key_path()
+    base = path.parent
+    if path.is_symlink():
+        raise Invalid("chave local é link simbólico")
+    if not path.exists():
+        base.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd, tmp = tempfile.mkstemp(dir=base, prefix=".chave-")
+        with os.fdopen(fd, "wb") as f:
+            f.write(os.urandom(32))
+        try:
+            os.link(tmp, path)  # duas sessões ao mesmo tempo: a primeira vence
+        except FileExistsError:
+            pass
+        finally:
+            os.unlink(tmp)
+    if path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077:
+        raise Invalid("a chave local precisa ser só da sua conta (modo 600)")
+    return path.read_bytes()
+
+def seal(path, data):
+    body = json.dumps({k: v for k, v in data.items() if k != "selo"}, ensure_ascii=False, sort_keys=True)
+    return hmac.new(local_key(), (str(Path(path).resolve()) + "\0" + body).encode(), hashlib.sha256).hexdigest()
+
+def read_sealed(path, empty_value):
+    path = Path(path)
+    if path.is_symlink():
+        raise Invalid(path.name + " é link simbólico")
+    if not path.exists():
+        return empty_value
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        ok = data["schema"] == 1 and hmac.compare_digest(data["selo"], seal(path, data))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        ok = False
+    if not ok:
+        raise Invalid(path.name + " não foi gravado por esta máquina, ou foi alterado; nada dele vale: "
+                      "radar.py recomecar --motivo '...'" + (" --tarefa <tarefa>" if path.name == CANAL else ""))
+    return data
+
+def write_sealed(path, data):
+    path = Path(path)
+    data["selo"] = seal(path, data)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1, sort_keys=True)
+            f.write("\n")
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+def ferramentas(work):
+    return read_sealed(Path(work) / CANAL, {"schema": 1, "itens": {}, "medidas": {}, "fora": [], "historico": []})
+
+def observing(work, ignore=None):
+    """Ferramenta em observação, ou None. Conta como o ajuste em teste. Canal ilegível não prende os ajustes."""
+    try:
+        items = ferramentas(work)["itens"]
+    except (Invalid, OSError):
+        return None
+    return next((k for k, v in items.items() if v["estado"] == "observando" and k != ignore), None)
+
+def tool_baseline(canal, tool, nivel):
+    """Duas últimas tarefas do mesmo nível, medidas e conferidas, em que a ferramenta não foi usada."""
+    base = [t for t in canal["medidas"].values() if t["nivel"] == nivel and tool not in t["ferramentas"]]
+    if len(base) < BASELINE_TASKS:
+        raise Invalid("faltam tarefas %s medidas e conferidas sem a ferramenta para comparar: %d de %d" % (nivel, len(base), BASELINE_TASKS))
+    return [t["id"] for t in sorted(base, key=lambda t: t["ordem"])[-BASELINE_TASKS:]]
+
+def tool_mean(canal, tasks):
+    return {k: statistics.mean(canal["medidas"][t][k] for t in tasks) for k in ("tokens", "quedas")}
+
+def tool_check(work, canal, tool, digest, nivel):
+    if any(v["hash"] == digest and v["estado"] == "revertida" for v in canal["itens"].values()):
+        raise Invalid("revertida nesta versão, sem apelo: " + tool)
+    test = load(work)["em_teste"]
+    other = observing(work, ignore=tool)
+    if test or other:
+        raise Invalid("há um ajuste em teste (%s); um por vez" % (other or test["param"]))
+    return tool_baseline(canal, tool, nivel)
+
+def ferramenta_pode_abrir(work, tool, digest, nivel):
+    tool_check(work, ferramentas(work), tool, digest, nivel)
+
+def log_tool(canal, action, tool, **more):
+    canal["historico"] = (canal["historico"] + [{"em": now(), "acao": action, "ferramenta": tool, **more}])[-500:]
+
+def ferramenta_abrir(work, tool, digest, nivel):
+    with lock(work):
+        canal = ferramentas(work)
+        base = tool_check(work, canal, tool, digest, nivel)
+        old = canal["itens"].get(tool)
+        if old and old["hash"] == digest:
+            old["estado"] = "observando"  # revogar e consentir de novo não apaga o que já foi medido
+            old["bases"].setdefault(nivel, base)
+        else:
+            canal["itens"][tool] = {"hash": digest, "estado": "observando", "bases": {nivel: base}, "desde": now(), "usos": {}}
+        log_tool(canal, "observacao", tool)
+        write_sealed(Path(work) / CANAL, canal)
+
+def ferramenta_nivel(work, tool, nivel):
+    """Uso automático só em nível que tem com o que comparar; a base é fixada antes do uso."""
+    with lock(work):
+        canal = ferramentas(work)
+        item = canal["itens"][tool]
+        if nivel not in item["bases"]:
+            item["bases"][nivel] = tool_baseline(canal, tool, nivel)
+            write_sealed(Path(work) / CANAL, canal)
+
+def ferramenta_retirar(work, tool, reason):
+    with lock(work):
+        canal = ferramentas(work)
+        item = canal["itens"].get(tool)
+        if not item:
+            return False
+        if item["estado"] != "revertida":
+            item["estado"] = "retirada"
+            log_tool(canal, "retirada", tool, motivo=reason)
+            write_sealed(Path(work) / CANAL, canal)
+        return True
+
+def tool_decide(canal, tool, item):
+    """Compara por nível. Qualquer aumento reverte: aqui não vale a folga de TOKEN_TOLERANCE."""
+    worse, before, after, left = [], 0, 0, []
+    for nivel, tasks in sorted(item["bases"].items()):
+        # Vale o nível que a tarefa tinha ao usar: subir o nível depois não tira o gasto da comparação.
+        base, uses = tool_mean(canal, tasks), [canal["medidas"][t] for t, n in item["usos"].items() if n == nivel]
+        if len(uses) < OBSERVE_TASKS:
+            if uses:
+                left.append("%d de %d tarefas %s" % (len(uses), OBSERVE_TASKS, nivel))
+            continue
+        for k in ("tokens", "quedas"):
+            mean = statistics.mean(u[k] for u in uses)
+            if mean > base[k]:
+                worse.append("%s em %s: %.1f -> %.1f" % (k, nivel, base[k], mean))
+        before, after = before + base["tokens"] * len(uses), after + sum(u["tokens"] for u in uses)
+    if before:
+        item["comparacao"] = {"antes": before, "depois": after}
+    if worse:
+        item.update(estado="revertida", motivo="; ".join(worse))
+        log_tool(canal, "revertida", tool, motivo=item["motivo"])
+        return "FERRAMENTA REVERTIDA %s: %s; não volta nesta versão" % (tool, item["motivo"])
+    if item["estado"] == "observando" and before:
+        item["estado"] = "padrao"
+        log_tool(canal, "padrao", tool, medido=item["comparacao"])
+        return "FERRAMENTA %s: sem piora; sugerida como padrão local nas etapas consentidas" % tool
+    return "FERRAMENTA %s em observação: %s" % (tool, ", ".join(left)) if item["estado"] == "observando" else ""
+
+def ferramenta_medida(work, task_id, nivel, tokens, quedas, medicao, usadas, automaticas):
+    """Grava a medição conferida e decide. automaticas: {ferramenta: (hash, resultado, nível ao usar)}."""
+    messages = []
+    with lock(work):
+        canal = ferramentas(work)
+        old = canal["medidas"].get(task_id)
+        if old and old["medicao"] == medicao:
+            return messages  # queda entre as duas gravações: a mesma medição pode terminar de fechar
+        if old:
+            raise Invalid("tarefa já medida: " + task_id)
+        if task_id in canal["fora"]:
+            raise Invalid("tarefa com uso descartado não serve de medida: " + task_id)
+        canal["medidas"][task_id] = {"id": task_id, "nivel": nivel, "tokens": tokens, "quedas": quedas, "medicao": medicao,
+                                     "ferramentas": usadas, "em": now(), "ordem": len(canal["medidas"])}
+        for tool, (digest, result, at_use) in automaticas.items():
+            item = canal["itens"].get(tool)
+            if not item or item["hash"] != digest or item["estado"] == "revertida":
+                continue  # retirada entra: revogar no meio da tarefa não esconde o gasto dela
+            item["usos"][task_id] = at_use
+            messages.append(tool_decide(canal, tool, item))
+            if result != "POSITIVA" and item["estado"] != "revertida":
+                item["estado"] = "retirada"
+                log_tool(canal, "retirada", tool, motivo="conferência negativa")
+                messages[-1] = "FERRAMENTA %s saiu do uso automático: conferência negativa" % tool
+        write_sealed(Path(work) / CANAL, canal)
+    return [m for m in messages if m]
+
+def ferramenta_excluir(work, task_id):
+    """Tarefa com uso descartado: nem evidência, nem linha de base 'sem a ferramenta'."""
+    with lock(work):
+        canal = ferramentas(work)
+        if task_id not in canal["fora"]:
+            canal["fora"].append(task_id)
+            write_sealed(Path(work) / CANAL, canal)
+
+def ferramenta_corrigir(work, task_id, tokens, quedas):
+    """Gasto que apareceu depois da conferência entra na conta. O número só sobe."""
+    messages = []
+    with lock(work):
+        canal = ferramentas(work)
+        m = canal["medidas"].get(task_id)
+        if not m or (tokens <= m["tokens"] and quedas <= m["quedas"]):
+            return messages
+        m.update(tokens=max(tokens, m["tokens"]), quedas=max(quedas, m["quedas"]))
+        for tool, item in canal["itens"].items():
+            if task_id in item["usos"] and item["estado"] != "revertida":
+                messages.append(tool_decide(canal, tool, item))
+        write_sealed(Path(work) / CANAL, canal)
+    return [x for x in messages if x]
+
 # --- transparência --------------------------------------------------------------------------
 
 def show(work):
@@ -267,13 +482,21 @@ def show(work):
     for n in data["notas"]:
         if n["ativa"]:
             lines.append("nota da lente %s: %s" % (n["lente"], n["texto"]))
+    try:
+        tools = sorted(ferramentas(work)["itens"].items())
+    except Invalid as e:
+        tools = []
+        lines.append("ferramentas do radar ilegíveis (%s)" % e)
+    for tool, item in tools:
+        if item["estado"] in {"observando", "padrao"}:
+            lines.append("ferramenta %s (%s, com o seu consentimento)" % (tool, "em observação" if item["estado"] == "observando" else "padrão local"))
     if not lines:
         return "AJUSTES AUTOMÁTICOS: nenhum em vigor; a Seiva roda com os padrões"
     return "AJUSTES AUTOMÁTICOS EM VIGOR (feitos sem pedido seu, reversíveis): " + " · ".join(lines)
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["tarefa", "evidencia", "nota", "remover-nota", "reverter", "mostrar"])
+    parser.add_argument("command", choices=["tarefa", "evidencia", "nota", "remover-nota", "reverter", "mostrar", "retirar-ferramenta"])
     parser.add_argument("--trabalho", required=True, help="pasta de trabalho privada (a que contém tarefas/)")
     parser.add_argument("--tarefa-id")
     parser.add_argument("--param")
@@ -281,6 +504,7 @@ def main(argv=None):
     parser.add_argument("--motivo", default="")
     parser.add_argument("--lente")
     parser.add_argument("--texto", default="")
+    parser.add_argument("--ferramenta")
     parser.add_argument("--quedas", type=int)
     parser.add_argument("--rodadas", type=int)
     parser.add_argument("--tokens", type=int)
@@ -297,6 +521,10 @@ def main(argv=None):
             print(remove_note(w, ns.lente, ns.motivo))
         elif c == "reverter" and ns.param:
             print(revert(w, ns.param, ns.motivo))
+        elif c == "retirar-ferramenta" and ns.ferramenta and ns.motivo.strip():
+            if not ferramenta_retirar(w, ns.ferramenta, ns.motivo.strip()):
+                raise Invalid("ferramenta não acompanhada aqui: " + ns.ferramenta)
+            print("FERRAMENTA RETIRADA %s: a vaga de teste está livre" % ns.ferramenta)
         elif c == "mostrar":
             print(show(w))
         else:

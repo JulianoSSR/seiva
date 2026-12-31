@@ -24,7 +24,7 @@ Você pede uma tarefa média a um agente de código e acontece uma destas coisas
 - o modelo mais barato gasta três vezes mais tokens para chegar lá;
 - um bug que já voltou duas vezes é tratado como tarefa trivial.
 
-A Seiva é um protocolo que corrige isso **sem instalar hook, agente global nem configuração em toda sessão**. Ela só entra quando a tarefa pede.
+A Seiva é um protocolo que corrige isso **sem instalar agente global nem configuração em toda sessão**. Ela só entra quando a tarefa pede. O único hook do plugin é o do [radar de ferramentas](referencias/radar.md), um comando que fica mudo sem novidade.
 
 ## Como funciona
 
