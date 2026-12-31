@@ -258,6 +258,11 @@ printf '\n## Rodada %s · %s · %s\n<!-- lidos:%s -->\n' "$rodada" "$portao" "$(
   fi
   echo "Vereditos (uma linha por achado: A-n → confirmado | falso: motivo | incerto · rota · agrupado com A-m):"
 } >>"$ach"
+# Cada achado vira conta no livro-razão. Tarefa antiga, sem estado.json, continua só com o achados.md.
+livro=0
+if [ -e "$pasta/estado.json" ]; then
+  python3 "$aqui/razao.py" importar "$pasta" >/dev/null || livro=3
+fi
 
 {
 # Quando a lista de não contados não está vazia, a 1ª linha diz quantas linhas ela tem; sem lista, fica como sempre foi.
@@ -281,4 +286,8 @@ if [ -s "$tmp.sem" ]; then
 fi
 [ "$mascara" = 1 ] || echo "(saída e achados.md sem máscara de segredo: falta o segredos.sh ou o sed GNU)"
 }
+if [ "$livro" -ne 0 ]; then
+  echo "FALHA: os achados não entraram no livro-razão; corrija e rode razao.py importar" >&2
+  exit "$livro"
+fi
 exit 0

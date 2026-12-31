@@ -86,9 +86,26 @@ resumo_json() {
     awk '{ print "  " substr($0, 1, 200) }'
 }
 
+# Suíte que passou: basta a contagem. Só vale com código 0, contagem de teste reconhecida e nenhuma linha que lembre
+# falha, aviso, teste pulado ou zero teste. Na dúvida, o resumo inteiro: economia não pode esconder falha.
+passou_limpo() {
+  [ "$rc_cmd" -eq 0 ] || return 1
+  LC_ALL=C grep -aqE '^Ran [1-9][0-9]* tests?|[1-9][0-9]* (passed|passing)|^Tests: +[1-9]|^# pass [1-9]|test result: ok' "$1" || return 1
+  # Some só o que é zero de verdade e a linha que é sucesso do começo ao fim. ✓ e PASSED no meio de outra coisa ficam.
+  ! LC_ALL=C sed -E -e 's/(^|[^0-9])0 (failed|failures?|errors?|skipped|warnings?|ignored|filtered out|measured|todo|pending|cancelled)/\1/g' \
+      -e 's/^# (fail|skipped|todo|cancelled) 0$//' -e '/^(test )?[][A-Za-z0-9_.:/() -]+ \.\.\. ok$/d' \
+      -e '/^[A-Za-z0-9_./-]+\.py::[][A-Za-z0-9_.:-]+ PASSED *(\[ *[0-9]+%\])?$/d' "$1" |
+    LC_ALL=C grep -aqEi 'erro|fail|falh|warn|aviso|exception|traceback|✗|✕|✘|not ok|skip|ignor|todo|pending|pendente|cancel|panic|abort|flaky|deselect|rerun|retr(y|ied)|filtered|obsolete|reprov|pulad|xfail|xpass|expected|n(a|ã|Ã)o (passou|rodou|executou)|quebr|time(d)? ?out|tempo esgotado|not run|did not|no test|segm|core dumped|killed|out of memory|leak|unhandled|uncaught|crash|interrupt|✖|×|not found|econn|refused|denied|assert|(^|[^0-9])0 (tests?|passed|passing)'
+}
+
 resumo_texto() {
-  local f=$1 rep erros
+  local f=$1 rep erros primeira
   set +o pipefail
+  if passou_limpo "$f"; then
+    echo "suíte passou, sem sinal conhecido de falha, aviso ou teste pulado · linhas: $(grep -c '' "$f")"
+    tail -n 5 "$f" | awk '{ print "  " substr($0, 1, 200) }'
+    return
+  fi
   echo "linhas: $(grep -c '' "$f")"
   rep=$(awk '
     { if (!($0 in c)) ord[++k] = $0; c[$0]++ }
@@ -111,6 +128,13 @@ resumo_texto() {
     echo "erros e avisos (até 20):"
     printf '%s\n' "$erros"
   fi
+  if [ "$rc_cmd" -ne 0 ]; then
+    primeira=$(LC_ALL=C grep -anE '^(FAIL|ERROR|FAILED|E  )|not ok|✗|✕|●|panicked|AssertionError|Traceback' "$f" | head -n 1 | cut -d: -f1)
+    if [ -n "$primeira" ]; then
+      echo "primeira falha (linha $primeira e as 7 seguintes):"
+      sed -n "${primeira},$((primeira + 7))p" "$f" | awk '{ print "  " substr($0, 1, 200) }'
+    fi
+  fi
   echo "final (15 últimas):"
   tail -n 15 "$f" | awk '{ print "  " substr($0, 1, 200) }'
 }
@@ -131,6 +155,8 @@ else
 fi
 
 linhas=$(grep -c '' "$arq")
-corpo=$(printf '%s\n' "$resumo" | sed -n '1,50p')
+# Com a primeira falha o resumo pode passar de 50 linhas: corta no meio e preserva o final, onde a suíte diz o total.
+corpo=$(printf '%s\n' "$resumo" | awk '{ l[NR] = $0 } END { if (NR <= 50) { for (i = 1; i <= NR; i++) print l[i] } else { for (i = 1; i <= 34; i++) print l[i]; for (i = NR - 15; i <= NR; i++) print l[i] } }')
+printf '%s\t%s\n' "$(wc -c < "$arq")" "$(printf '%s' "$corpo" | wc -c)" >> "$saidas/.ganho.tsv" 2>/dev/null || true
 printf 'SAIDA %s · %s linhas · código %s · %s\n%s\n' "$arq" "$linhas" "$rc_cmd" "$tipo" "$corpo"
 exit "$rc_cmd"

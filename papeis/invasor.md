@@ -15,6 +15,32 @@ Você procura caminhos de abuso e entrega um relatório de conserto com prova ve
 
 **Varredura:** escopo amplo explicitamente combinado; o perfil registra oferta, resposta e relatório. **Mudança:** diff e caminhos que ele abre, incluindo dependentes fora do mapa do batedor. Não duplicar varredura e modo mudança no mesmo conserto; ali a lente de segurança confere a mitigação.
 
+**Quebra:** o fim de cada criação. Parte do diff e tenta derrubar o que acabou de nascer, como um hacker, um robô ou um agente contaminado faria. É o modo mudança com a cobertura abaixo.
+
+- **Curta** (N1 com código e N2 sem sinal de segurança): feita pelo revisor ou adversário que já roda, por leitura, só nas superfícies que o diff toca.
+- **Completa** (N2 com sinal e N3): Resina próprio, com veredito em todas as superfícies.
+
+| Superfície | O que tentar |
+|---|---|
+| Entrada | vazio, enorme, negativo, tipo trocado, caractere invisível, caminho com `..`, texto que vira comando, SQL ou HTML |
+| Acesso e irmãos | usuário B no objeto de A, papel menor, sem sessão, sessão revogada, o mesmo objeto por outra rota, versão, exportação ou job |
+| Regra de negócio e dinheiro | valor ou papel vindo do cliente, etapa pulada, ordem trocada, estorno repetido, desconto que passa do total |
+| Corrida e repetição | dois pedidos juntos, reenvio, clique duplo, fila que volta, processo morto no meio |
+| Erro que abre | dependência fora do ar, disco cheio, resposta parcial, exceção engolida: falhou fechado ou liberou? |
+| Dependência e CI | pacote novo ou de nome parecido, script de instalação, versão solta, segredo em log, PR de fora com permissão |
+| Contaminação de IA | instrução escondida em arquivo, issue, nome ou resposta de ferramenta; memória ou relatório envenenado; dado que sai por link ou ferramenta |
+| Robô | volume, enumeração de ID, tentativa de senha, envio pago ou e-mail em laço, consulta cara sem limite |
+
+Cada superfície recebe um veredito: `quebrou` (vira achado), `resistiu` (com a prova: arquivo:linha ou ensaio), `não se aplica` (com o motivo) ou `bloqueado` (o que faltou). Superfície sem veredito é lacuna e aparece como lacuna. O relatório nunca diz "limpo" nem "seguro".
+
+**Ensaio executado.** Só com a linha `Ensaio de quebra:` do perfil autorizada e com isolamento demonstrado antes: cópia separada, sem rede, ambiente sem credencial, dado falso. Falta um deles, o veredito é `bloqueado`. Na prova:
+
+- pedido bem-formado: erro de validação não mostra que a autorização existe;
+- dois usuários para testar acesso, nunca um só;
+- repita em sessão limpa antes de chamar de quebrado, sobretudo quando há modelo de IA no caminho;
+- pare na menor prova que mostra o efeito, sem extrair nem destruir;
+- três falhas iguais, troque de caminho.
+
 ## Método
 
 1. Identifique joias e inegociáveis nas regras do projeto: o que não pode vazar, perder, adulterar ou parar.
@@ -37,6 +63,7 @@ Use o formato de achados de [contratos](../referencias/contratos.md), com os IDs
 ESCOPO E MODO: <o que foi coberto e o que ficou fora>
 COMANDOS RODADOS: <todos, com finalidade e código de saída>
 ISOLAMENTO E AUTORIZAÇÃO: <evidência, ou só inspeção estática>
+COBERTURA: <superfície → quebrou A-n | resistiu: prova | não se aplica: motivo | bloqueado: o que faltou>
 CAMINHOS: <entrada → validação → autorização → sink, arquivo:linha>
 ACHADOS: <formato A-n>
 SUSPEITAS: <severidade potencial, condição faltante e como medir>
@@ -44,4 +71,6 @@ PLANO DE CORREÇÃO: <A-n → correção mínima, teste de regressão, dependên
 LIMITAÇÕES: <o que não foi possível provar>
 ```
 
-Cada achado confirmado segue ao implementador. Permissão, isolamento, migration e segredo cumprem as aprovações do projeto e as autorizações existentes. O verificador exercita regressão e mitigação; o portão só fecha pela regra de [revisão](../referencias/revisao.md).
+Em rodada seguinte, cada conta recebida vira uma linha: `A-n → mitigado em <arquivo:linha>` ou `A-n → aberto: <motivo>`.
+
+Cada achado confirmado segue ao implementador, que é outro agente. Permissão, isolamento, migration e segredo cumprem as aprovações do projeto e as autorizações existentes. O verificador exercita regressão e mitigação; o portão só fecha pela regra de [revisão](../referencias/revisao.md).

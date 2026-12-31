@@ -2,6 +2,12 @@
 
 ## Em desenvolvimento
 
+- **Símbolo na skill e no plugin.** O símbolo aparece no topo do `SKILL.md` e no campo `icon` do `plugin.json`, lido pelo diretório de plugins da Anthropic. O README já o mostrava.
+- **GitDiagram e GitReverse.** Entram na etapa de reconhecer, só para repositório público. O README ganhou o desenho do livro-razão e o link do mapa.
+- **Livro-razão.** `scripts/razao.py` abre uma conta com peso por achado, exige outra instância para a baixa e entrega ao próximo agente só o saldo. As etapas 8 e 9 não fecham com CRÍTICO ou ALTO em aberto. Tarefa criada antes segue como era.
+- **Resina ao fim de cada criação.** Modo Quebra, com oito superfícies e um veredito por superfície. Em N1 e em N2 sem sinal de segurança, quem faz é o revisor que já roda. Execução só com a linha `Ensaio de quebra:` do perfil autorizada.
+- **Lente tributária.** Método das calculadoras abertas da Receita Federal, sem alíquota nem tabela. O `CONTRIBUTING.md` passa a aceitar lente opcional de método.
+- **Menos saída na conversa.** `enxugar.sh` resume suíte que passou em contagem e mostra a primeira falha com contexto; `scripts/saidas.py` busca nas saídas guardadas, retrata JSON e CSV sem mostrar valor e mede o ganho em bytes.
 - **Radar de Ferramentas.** `scripts/radar-escanear.sh` cataloga por comando o que o harness tem e avisa do que é novo, na etapa 0 e, no plugin, ao abrir a sessão. `scripts/radar.py` leva a ferramenta de F0 a F3 com uso medido pelo `medir.sh`, conferência de outra instância e um consentimento por ferramenta. Qualquer aumento de consumo reverte pelo Canal A. Com três tarefas positivas, monta a ficha pública saneada e pede autorização; não envia. Limites em `referencias/radar.md`.
 - **Hook só com ganho de eficiência.** O `CONTRIBUTING.md` recusava todo hook. Agora aceita o que poupa mais do que gasta, com as duas medidas no pull request (decisão do JulianoSSR, 2026-12-31).
 - **Broto volta quando a janela do Claude reabre.** Fechar a janela deixa as sessões vivas perto do relógio, e reabrir não avisa o plugin. Com o Broto fora da tela, uma sessão pergunta ao Windows a cada 15 segundos se a janela voltou (`sonda.cjs`, cerca de 50 ms de processador, termina na hora). Exige rodar `instalar.sh` de novo. Painel na versão 0.2.2.

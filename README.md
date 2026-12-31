@@ -45,6 +45,21 @@ flowchart LR
     C --> J
 ```
 
+Por dentro, cada agente recebe só o que precisa, e o que ele acha vira conta para o próximo:
+
+```mermaid
+flowchart LR
+    O((Orquestrador)) -->|pacote curto| AT[Quem ataca]
+    AT -->|achado com peso| L[(Livro-razão)]
+    L -->|contas abertas| CO[Quem conserta]
+    CO -->|conserto, ainda pesa| L
+    L -->|conta e defeito, sem a defesa| CF[Quem confere]
+    CF -->|baixa ou reabre| L
+    L -->|sem grave em aberto| E[Entrega com prova]
+```
+
+O mapa dos arquivos, gerado por IA a partir da `main`, está no [GitDiagram](https://gitdiagram.com/julianossr/seiva). Serve de primeira olhada; quando divergir, vale o código.
+
 | Nível | Quando | O que acontece |
 |---|---|---|
 | **N0** | pergunta, texto, ajuste óbvio | o orquestrador faz e roda a verificação |
@@ -60,7 +75,9 @@ flowchart LR
 - **Comando para o que é mecânico.** Contar, extrair, calcular hash e montar diff não gastam modelo.
 - **Modelo escolhido por papel e por consumo total.** Preço menor por token não é menos tokens. O relatório registra o modelo que realmente rodou, e tarefa sensível nunca é rebaixada para caber no saldo.
 - **Contexto sob controle.** Pacote mais contexto herdado acima de 150 mil tokens recusa o disparo: divide a tarefa ou começa outra sessão.
-- **Resina, o hacker defensivo.** Rastreia entrada → validação → autorização → destino sensível, procura caminho de abuso e propõe conserto. Só lê; prova executável exige ambiente isolado, dados sintéticos e autorização.
+- **Resina, o mestre invasor.** Ao fim de cada criação, tenta quebrar, invadir e contaminar o que foi feito, dá um veredito por superfície e entrega o relatório. Outro agente conserta. Por padrão só lê; ensaio executado exige cópia isolada, dado falso e autorização.
+- **Livro-razão entre agentes.** Cada achado é uma dívida com peso. Quem conserta não dá a baixa, o próximo agente recebe só o saldo, em contexto limpo, e a tarefa não fecha com dívida grave.
+- **Lente tributária.** Revisa cálculo de imposto com o método das calculadoras abertas da Receita Federal: regra com vigência, um arredondamento por número publicado, somas que fecham. Não traz alíquota nem substitui o contador.
 - **Limitação nunca fica escondida.** Dado ausente não é zero, autoconferência não é revisão independente, estimativa não é medida.
 
 ## Ela aprende sem se descontrolar

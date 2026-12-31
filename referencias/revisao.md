@@ -41,7 +41,7 @@ Para cada achado, o orquestrador:
 | `ajuste` | Conserto pequeno que não muda a intenção. | No plano, o orquestrador corrige; no código, volta ao implementador. |
 | `adiar` | Real, mas fora do escopo ou MÉDIO e caro agora. | Vira item no registro de status do projeto (seção R do perfil), com o número pela regra do projeto, e aparece na entrega. Ficar só em `achados.md` não conta: essa pasta pode nem ser versionada. |
 
-5. **Registra** em `achados.md` uma linha de veredito por achado: `A-3 → confirmado · plano · agrupado com A-5 (mesma causa)`.
+5. **Registra** e leva ao [livro-razão](livro-razao.md) com `razao.py importar`: uma linha de veredito em `achados.md` por achado: `A-3 → confirmado · plano · agrupado com A-5 (mesma causa)`.
 
 Nenhum achado some em silêncio. Correção exige verificação e evidência atual; aceite exige responsável, data, escopo, motivo, risco e autorização permitida. Inegociável não admite aceite. Adiar não encerra grave bloqueante.
 

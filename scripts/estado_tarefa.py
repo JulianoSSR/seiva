@@ -20,6 +20,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import medicao
+import razao
 
 NAMES = ["Terreno", "Triagem", "Reconhecer", "Propor", "Atacar o plano", "Decidir",
          "Construir", "Verificar", "Atacar o código", "Entregar e aprender"]
@@ -177,7 +178,8 @@ def validate_task(task):
 
 def empty(task):
     return {"schema": 1, "task_id": str(uuid.uuid4()), "task_path": str(task), "created_at": now(), "created_at_epoch": time.time(),
-            "updated_at": now(), "repository": None, "baseline": None, "claims": {},
+            "updated_at": now(), "repository": None, "baseline": None, "claims": {}, "livro": int(not (Path(task) / "achados.md").exists()),  # tarefa de antes do livro segue sem ele
+           
             "stages": {str(n): {"name": name, "status": "pendente", "artifacts": {}, "dependencies": {}}
                        for n, name in enumerate(NAMES)}, "attempts": {}}
 
@@ -472,6 +474,10 @@ def mark(task, number, status, names, deps=(), attempt=None, evidence="", allow_
         raise Invalid("--retroativa vale só para etapa feita, com --evidence dizendo onde a etapa foi feita, e sem --attempt")
     with lock(task / ".estado.lock"):
         state = readstate(task, create=True)
+        if number in {"8", "9"} and status.split(":", 1)[0] in {"feita", "pulada"}:
+            motivo = razao.bloqueio(task, state)
+            if motivo:
+                raise Invalid(motivo)
         state["artifact_roots"] = sorted(set(state.get("artifact_roots", []) + [str(Path(r).resolve()) for r in allow_roots]))
         proof = None
         if done and attempt:
@@ -816,7 +822,7 @@ def attempt_start(task, attempt_id, agent, package, report, model=None, category
             old["resolved_by"] = attempt_id
         state["attempts"][attempt_id] = {"task_id": state["task_id"], "attempt_id": attempt_id, "agent": agent,
             "package": package, "package_hash": package_hash["sha256"], "report": report,
-            "status": "running", "started_at": now(), "last_seen_at": now(), "terminal": None,
+            "status": "running", "started_at": dt.datetime.now().astimezone().isoformat(timespec="microseconds"), "last_seen_at": now(), "terminal": None,
             "model": model, "model_category": category, "effort": ESFORCO_DA_CATEGORIA[category],
             "fora_da_categoria": fora_da_categoria.strip() or None,
             "package_tokens_est": package_tokens, "inherited_context_tokens": context_tokens,

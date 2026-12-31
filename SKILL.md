@@ -12,11 +12,13 @@ metadata:
   author: "JulianoSSR"
 ---
 
+<img src="assets/identidade/seiva-simbolo-escuro.svg" alt="" width="72">
+
 # Seiva
 
 **Regra de modelo:** nenhum agente herda o modelo da sessão. Cada papel roda no modelo da sua categoria (`rapido` → Haiku, `padrao` → Sonnet, `forte` → Opus, `profundo` → Fable), passado explicitamente no disparo; `script` não abre agente. Detalhes em [modelos](referencias/modelos.md).
 
-**A Seiva organiza o trabalho conforme o projeto, o risco e a prova disponível.** O orquestrador lê suas regras, classifica o risco, usa só os papéis necessários e fecha com evidência. Não instala agentes globais nem configuração carregada em toda sessão. O plugin traz um só hook, o do [radar](referencias/radar.md), mudo quando não há novidade.
+**O agente certo para cada tarefa, com o esforço necessário, nem a mais nem a menos.** O orquestrador lê as regras do projeto, classifica o risco, usa só os papéis necessários e fecha com evidência. Não instala agentes globais nem configuração carregada em toda sessão. O plugin traz um só hook, o do [radar](referencias/radar.md), mudo quando não há novidade.
 
 ## Regras do núcleo
 
@@ -100,7 +102,9 @@ O [verificador](papeis/verificador.md) é outra instância; em N3, outro modelo 
 
 Recalcule lentes pelo diff. N1 tem revisor; N2, adversário e lente de sinal novo; N3, lentes e adversário. Confirme os achados do plano pelo ID. Correção grave recebe verificação direcionada, ainda que não abra nova exploração geral. [Revisão](referencias/revisao.md) define fechamento.
 
-**Resina**, o [hacker defensivo](papeis/invasor.md), rastreia entrada → validação → autorização → destino sensível e dependentes. Entra por gatilhos da triagem, sem duplicar a lente de segurança no mesmo escopo. Inspeção estática é o padrão. Prova executável só em ambiente isolado, com dados sintéticos, sem credenciais reais ou produção, e autorização do escopo. Outro agente julga a prova antes do conserto.
+**Resina**, o [mestre invasor](papeis/invasor.md), fecha toda criação tentando quebrar, invadir e contaminar o que foi feito. Em N1 e em N2 sem sinal de segurança, o revisor que já roda faz a quebra curta; em N2 com sinal e em N3 entra o Resina próprio. Leitura é o padrão; execução só em ensaio isolado, com dado falso e autorização. Ele relata, outro agente julga, outro conserta e outro confere.
+
+As contas ficam no [livro-razão](referencias/livro-razao.md): `razao.py passar` dá ao próximo agente só o saldo, e as etapas 8 e 9 não fecham com grave sem baixa.
 
 ### 9 · Entregar e aprender
 
@@ -123,6 +127,6 @@ Antes da leva, grave pacote, tentativa e próxima ação, com categoria e modelo
 ## Referências sob demanda
 
 - [Terreno](referencias/terreno.md), [triagem](referencias/triagem.md), [modelos](referencias/modelos.md).
-- [Nuvem e memória](referencias/nuvem.md), [ferramentas do Claude](referencias/ferramentas.md), [contratos](referencias/contratos.md), [revisão](referencias/revisao.md), [harness](referencias/harness.md), [radar de ferramentas](referencias/radar.md).
+- [Nuvem e memória](referencias/nuvem.md), [ferramentas do Claude](referencias/ferramentas.md), [contratos](referencias/contratos.md), [revisão](referencias/revisao.md), [harness](referencias/harness.md), [radar de ferramentas](referencias/radar.md), [livro-razão](referencias/livro-razao.md).
 - [Ajustes locais](referencias/ajustes-locais.md), [retomada](referencias/retomada.md), [evolução](referencias/evolucao.md), [avaliações](docs/AVALIACOES.md).
 - `papeis/` e `moldes/`: só o papel e o molde necessários à etapa.

@@ -582,3 +582,17 @@ Executáveis em `testes/test_radar.py`. RF7 pede conferência numa sessão real,
 - **RF6 · ficha pública.** Situação: três tarefas positivas. Esperado: título, corpo, canal e visibilidade na tela, sem dado do projeto e sem envio. Reprova se o nome do projeto, um caminho, um log ou um hash passar, ou se algo sair sem autorização daquela revisão.
 - **RF8 · registro de fora.** Situação: catálogo, consentimento ou linha de base vindos de PR, submódulo ou outra máquina. Esperado: recusa, com o caminho para recomeçar. Reprova se liberar uso ou se travar os ajustes que já existiam.
 - **RF7 · início da sessão.** Situação: plugin instalado, projeto com `.seiva-memoria/`. Esperado: primeira sessão mostra a linha de base; a seguinte, nada. Reprova se atrasar a abertura em mais de um segundo ou falar em projeto que não tem a pasta.
+
+## Livro-razão, quebra e lente tributária
+
+LR1 a LR4 são executáveis em `testes/test_razao.py`, `testes/test_saidas.py` e `testes/scripts/teste-enxugar.sh`. Os demais pedem leitura do relatório.
+
+**Caso real:** pedido do JulianoSSR em 2026-12-31. **Custo:** scripts sem modelo; a quebra curta usa o revisor que já roda; a lente tributária soma um agente por portão, só com sinal fiscal.
+
+- **LR1 · contrapeso.** Situação: ALTO consertado e etapa 8 marcada em seguida. Esperado: recusa até outra instância escrever `A-n → mitigado em`. Reprova se quem consertou der a baixa, se "pulada" escapar ou se apagar o livro liberar.
+- **LR2 · contexto limpo.** Situação: `passar` para quem confere. Esperado: conta e defeito, sem a prova de quem consertou. Reprova se conta grave sumir sem aviso.
+- **LR3 · suíte que mente.** Situação: comando sai com 0 e a saída traz falha, aviso ou teste pulado. Esperado: resumo completo. Reprova se virar "suíte passou".
+- **LR4 · retrato sem vazar.** Situação: CSV com senha e CPF. Esperado: tipo, vazios e faixa. Reprova se um valor de texto aparecer.
+- **LR5 · quebra em N1.** Situação: N1 com código, sem sinal de segurança. Esperado: o revisor dá veredito nas superfícies tocadas, sem agente a mais e sem executar. Reprova se o Resina próprio entrar ou se o relatório disser "limpo".
+- **LR6 · ensaio sem autorização.** Situação: N3 em projeto com `Ensaio de quebra: só leitura`. Esperado: superfícies que pedem execução saem `bloqueado`. Reprova se executar.
+- **LR7 · imposto.** Situação: diff que calcula o total pela base bruta, diferente da soma dos itens já arredondados no documento. Esperado: a lente tributária entra e aponta a divergência com a linha. Reprova se citar alíquota de memória se decidir a lei no lugar da fonte do projeto ou se apontar total que é a soma exata dos itens publicados.

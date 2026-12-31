@@ -12,7 +12,7 @@
 
 - Agente instalado ou regra carregada em toda sessão.
 - Hook sem ganho de eficiência. Hook só entra se poupar mais do que gasta, e o pull request mostra as duas medidas: o que ele evita e o que custa por sessão, em tempo e em tokens. Ele fica mudo quando não há o que dizer, não chama modelo nem rede, não impede a sessão de abrir e tem teste disso. O modelo é o do [radar](referencias/radar.md).
-- Regra de domínio (fiscal, saúde, um framework específico). Isso é do perfil de cada projeto.
+- Regra de domínio (fiscal, saúde, um framework específico). Isso é do perfil de cada projeto. A exceção é lente opcional de método, carregada só com sinal, sem alíquota, tabela nem interpretação de norma, como a [tributária](papeis/lentes/tributaria.md) (pedido do JulianoSSR, 2026-12-31).
 - Número de desempenho sem fonte verificável.
 - Texto que aumente o `SKILL.md` sem tirar outro. O corpo fica abaixo de 500 linhas; detalhe vai para `referencias/`.
 

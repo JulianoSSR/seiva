@@ -208,6 +208,41 @@ caso_fora_de_repo() {
 }
 confere "pasta fora de repositório git grava" caso_fora_de_repo
 
+# --- suíte que passou ------------------------------------------------------------------------------------
+caso_suite_limpa() {
+  rodar "$tarefa" -- bash -c 'for i in $(seq 1 80); do echo "test_erro_$i ... ok"; done; echo "Ran 80 tests in 1s"; echo OK'
+  tem 'suíte passou' && [ "$(printf '%s\n' "$SAI" | wc -l)" -le 8 ] && [ "$(wc -l < "$(arquivo)")" -eq 82 ]
+}
+confere "suíte limpa vira contagem, e o arquivo guarda tudo" caso_suite_limpa
+
+caso_suite_mentirosa() {
+  local aviso
+  for aviso in '2 failed' '3 skipped' '# skip 1' 'DeprecationWarning: x' 'Traceback (most recent call last)' '0 tests ran' 'AssertionError: 1 != 2' '10 failed' \
+    '1 flaky' '5 passed, 120 deselected in 1s' '3 rerun' '57 filtered out' '2 reprovados' 'caso 3: NAO PASSOU' \
+    'worker timed out, 30 tests not run' 'Segmentation fault (core dumped)' 'Resumo: 3 FAILED, 7 PASSED' \
+    ' ✓ a.test.ts (5 tests | 2 skipped)' 't.py::a PASSED [50%] RuntimeError: caiu' ' ✓ salva: Error: 2 failed' \
+    'OK (expected failures=1)' '2 obsolete' 'Unhandled rejection' '✖ 1 problem' 'sh: x: command not found' 'connect ECONNREFUSED' 'interrupted'; do
+    rodar "$tarefa" -- bash -c 'echo "40 passed"; echo "$1"' _ "$aviso"
+    nao_tem 'suíte passou' || { echo "  escapou: $aviso"; return 1; }
+  done
+}
+confere "código 0 com sinal de falha não é resumido como sucesso" caso_suite_mentirosa
+
+caso_suites_reais() {
+  local boa
+  for boa in 'test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0s' 't.py::test_erro PASSED [ 50%]\n9 passed' 'Tests:       5 passed, 5 total'; do
+    rodar "$tarefa" -- bash -c 'printf "%b\n" "$1"' _ "$boa"
+    tem 'suíte passou' || { echo "  não reconheceu: $boa"; return 1; }
+  done
+}
+confere "saída limpa de cargo, pytest e jest é reconhecida" caso_suites_reais
+
+caso_primeira_falha() {
+  rodar "$tarefa" -- bash -c 'for i in $(seq 1 200); do echo "test_$i ... ok"; done; echo "FAIL: test_soma"; echo "esperado 2, veio 3"; for i in $(seq 1 90); do echo "ruído $i"; done; echo "FAILED (failures=1)"; exit 1'
+  [ "$RC" -eq 1 ] && tem 'esperado 2, veio 3' && tem 'FAILED (failures=1)' && [ "$(printf '%s\n' "$SAI" | wc -l)" -le 51 ]
+}
+confere "falha mostra o contexto da primeira e o total do fim" caso_primeira_falha
+
 if [ "$erros" -ne 0 ]; then
   echo "FALHA: $erros de $n casos"
   exit 1

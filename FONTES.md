@@ -42,6 +42,23 @@ O RTK e o Context Mode foram estudados no mesmo levantamento, mas não inspirara
 |---|---|---|---|
 | [elementalsouls/Claude-BugHunter](https://github.com/elementalsouls/Claude-BugHunter), de Sachin Sharma | código MIT; skills e docs [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | README, `docs/skills.md`, `docs/architecture.md` e as skills `triage-validation`, `hunt-idor` e `hunt-business-logic` do `HEAD` lido em 2026-12-16 | No Resina: comparar a checagem entre caminhos irmãos, a ordem das camadas (autenticação antes do parser), as perguntas de abuso de regra de negócio (valor do cliente, idempotência, assinatura de webhook, marca escrita pelo cliente, revogação), a pergunta da cadeia ("que mudança de estado aceita o mesmo identificador?") e o portão do achado, adaptado: aqui pré-condição baixa a confiança, não descarta, e vazamento é grave sem precisar de cadeia. No adversário, os atores A e B no pre-mortem e a hipótese com passo não demonstrado como suspeita. Ideias reescritas em português, sem trecho copiado; a parte ofensiva (recon de alvo vivo, payloads, relatório de bug bounty) ficou de fora. O próprio autor mediu as skills ligadas e desligadas em três desafios e teve o mesmo acerto, com mais custo ligadas: por isso entrou o método, em poucas linhas, e não o catálogo |
 
+## Levantamento de 2026-12-31 (livro-razão, economia, lente tributária e quebra)
+
+Só ideias, reescritas em português. Nenhum trecho copiado, nada instalado, nenhuma dependência. Os números de economia são dos autores e não foram medidos aqui.
+
+| Projeto | Licença | Versão lida | O que inspirou |
+|---|---|---|---|
+| [ReceitaFederal/calculadora-rtc-regime-regular](https://github.com/ReceitaFederal/calculadora-rtc-regime-regular) | MIT | `ff5ac61` | Lente tributária: regra como dado, base versionada, arredondamento único por número publicado, somas sobre publicados, erro por item |
+| [ReceitaFederal/calculadora-rtc-simples-nacional](https://github.com/ReceitaFederal/calculadora-rtc-simples-nacional) | MIT | `ad83b06` | Lente tributária: estado explícito e memória de cálculo |
+| [ReceitaFederal/calculadora-rtc-gerador-danfse](https://github.com/ReceitaFederal/calculadora-rtc-gerador-danfse) | MIT | `45ddf49` | Lente tributária: limite de XML, sem DTD, dado fiscal fora do log |
+| [elementalsouls/Claude-BugHunter](https://github.com/elementalsouls/Claude-BugHunter) | código MIT; skills e docs CC BY 4.0 | `62fb146` | Modo Quebra: cobertura com veredito, dois usuários, pedido bem-formado, repetição em sessão limpa, contaminação de IA. A parte contra alvo vivo ficou de fora |
+| [rtk-ai/rtk](https://github.com/rtk-ai/rtk) | Apache-2.0 | `33b7d8b` | Teste que passou vira contagem; falha traz contexto; mostrar o ganho |
+| [mksglu/context-mode](https://github.com/mksglu/context-mode) | ELv2 | `34cbebf` | Buscar na saída guardada e devolver só o trecho |
+| [headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom) | Apache-2.0 | `54a0bcd` | Retrato de dado tabular que preserva o que foge do padrão |
+| [safishamsi/graphify](https://github.com/safishamsi/graphify) | Apache-2.0 | `ceb04c7` | Perguntar ao grafo antes de ler arquivo |
+
+Usados em 2026-12-31 no repositório público da Seiva: [GitDiagram](https://gitdiagram.com/julianossr/seiva), para o mapa dos arquivos, e [GitReverse](https://www.gitreverse.com/julianossr/seiva), para ver que projeto o README descreve. O desenho do README foi escrito aqui e conferido no código.
+
 ## Estudos e textos
 
 - Anthropic, *How we built our multi-agent research system*, 2025-06-13: multiagente gasta cerca de 15 vezes os tokens de um chat; tarefas acopladas, como boa parte das de código, paralelizam mal.

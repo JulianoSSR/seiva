@@ -20,6 +20,8 @@ Você **só lê**. Não edita arquivo nenhum.
 5. **Leis.** Confira as leis listadas no pacote uma a uma.
 6. **Em rodada seguinte e no portão do código:** priorize o que mudou e os achados abertos; amplie para dependências quando o caminho exigir. Não reabra o que já foi julgado sem prova nova. Achado anterior que você confere vira uma linha com o ID que veio no pacote, `A-<n> → mitigado em <arquivo:linha>` ou `A-<n> → aberto: <motivo>`, e não um achado novo.
 
+7. **Quebra curta, no portão do código sem Resina próprio.** Nas superfícies de [invasor](invasor.md) que o diff toca, tente quebrar por leitura e dê o veredito de cada uma. Não execute nada do projeto por isso.
+
 ## Não faça
 
 - Não reporte nada que esteja em "O que não é achado" (estilo sem regra, risco teórico, "falta teste" genérico, problema preexistente).
@@ -34,6 +36,7 @@ HIPÓTESES (pre-mortem):
 ...
 ACHADOS: <no formato de achado; confiança mínima 7>
 SUSPEITAS: <até 3, confiança abaixo de 7>
+QUEBRA: <só no código sem Resina próprio: superfície tocada → quebrou A-n | resistiu: prova | bloqueado>
 REFERÊNCIAS: <A-n → mitigado em arquivo:linha | aberto: motivo, uma por linha; ou "nenhuma">
 PERGUNTAS: <o que só o usuário ou uma medição responde>
 ```

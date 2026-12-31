@@ -41,6 +41,7 @@ Leia o pedido, o relatório do batedor, o plano e, na etapa 8, o diff. **Anote n
 | [desempenho](../papeis/lentes/desempenho.md) | laço sobre coleção, consulta de listagem ou relatório, tamanho de resposta, paginação, job, lista longa no app, imagem ou arquivo grande |
 | [operação](../papeis/lentes/operacao.md) | deploy, configuração, cron, job ou código que roda dentro do processo da API, servidor web, CI, aplicação de migration, backup, log e alerta, volta, ordem de subida |
 | [contrato](../papeis/lentes/contrato.md) | mudança de API ou de formato que outro cliente consome (app já instalado, integração, outro serviço, exportação), campo removido ou renomeado, versão |
+| [tributária](../papeis/lentes/tributaria.md) | cálculo de imposto, alíquota, base, retenção, regime ou crédito; nota fiscal, XML fiscal, DANFE ou DANFSe; NCM, CST, CFOP, NBS ou cClassTrib; CBS, IBS, ICMS, PIS, COFINS, ISS, Simples. Roda como agente próprio no portão: não se junta a outra lente |
 | lentes do projeto | superfícies S do perfil. Se o projeto tem agente para ela e o arquivo do agente ainda existe, use o agente do projeto; se sumiu, use a lente da seiva mais próxima e anote. |
 
 **Mestre invasor (Resina)** ([papel](../papeis/invasor.md)), `forte` nos dois modos:
@@ -48,7 +49,9 @@ Leia o pedido, o relatório do batedor, o plano e, na etapa 8, o diff. **Anote n
 - **Varredura** do sistema inteiro: na criação do perfil, uma vez em projeto cuja linha `Varredura do Resina` do perfil diz `nunca` ou `adiada` ou não existe, a pedido do usuário e em N3 cujo objeto é segurança (endurecer o sistema, fechar brecha; N3 que só passa por permissão ou migration não conta). Conta 2 agentes à parte (o Resina e o revisor), ditos na triagem numa linha própria. Antes, confirme capacidades e orçamento pela integração detectada. Com restrição ou leva que não cabe, a varredura fica adiada; sem histórico comparável, declare custo desconhecido. Números de ensaio antigo não são piso nem previsão de outra tarefa.
 - **Modo mudança**: no portão do código de N2 e N3 quando a lente de segurança acionou, na triagem ou pelo diff, no lugar dela. Em N2 é a exceção à regra de que a lente que atacou o plano não volta no diff ([revisão](revisao.md)): o Resina entra mesmo assim. Lente e Resina juntos no mesmo diff dobram o custo e não acham mais. No diff do conserto de uma varredura da mesma tarefa revisa a lente de segurança, sem um segundo Resina. Soma 2 agentes ao portão em N2 (o Resina e o revisor) e 1 em N3 (o revisor), e o Resina conta no teto de revisores do portão.
 
-O relatório passa por um revisor `padrao` de contexto limpo antes de virar conserto.
+- **Quebra ao fim de cada criação.** N0: só os comandos. N1 com código e N2 sem sinal de segurança: o revisor ou adversário do portão faz a quebra curta, sem agente a mais. N2 com sinal e N3: o modo mudança acima já é a quebra completa.
+
+O relatório passa por um revisor `padrao` de contexto limpo antes de virar conserto. Quem conserta é outro agente, e a baixa é de quem não consertou ([livro-razão](livro-razao.md)).
 
 **Adversário:** revisa o plano em N2 e N3 e o diff em N2 e N3. Em N2, no diff, só entra junto com ele a lente de um sinal que o plano não previa ([revisão](revisao.md)). Em N1, se nenhuma lente acionar no diff, o adversário é o revisor.
 

@@ -1,5 +1,7 @@
 # Categorias de modelo
 
+**O agente certo para cada tarefa, com o esforço necessário, nem a mais nem a menos.** Agente a mais gasta e não acha mais; esforço a menos devolve o trabalho em outra rodada.
+
 A categoria descreve a capacidade que a atividade exige. Cada categoria tem **um** modelo da família Claude 5, e o agente nasce com ele explícito.
 
 | Categoria | Uso | Modelo (alias do Agent / ID) | Esforço (`effort`) |
