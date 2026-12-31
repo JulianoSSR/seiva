@@ -29,6 +29,9 @@ SECRETO = re.compile(r"(?i)token|key|secret|passw|senha|auth|credential|cookie")
 REDE = re.compile(r"https?://|\b(?:curl|wget)\b")
 LUGAR = re.compile(r"(?i)(url|uri|host|hostname|endpoint|server|domain|issuer|path|dir|port|realm|tenant)$")  # AUTH_URL não é segredo
 
+# Liga, desliga, número curto e palavra de modo mudam o comportamento, mesmo em variável com "auth" ou "token" no nome.
+MODO = re.compile(r"(?i)true|false|on|off|yes|no|none|null|strict|optional|required|disabled|enabled|basic|bearer|oauth2?|\d{1,6}|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:,(?:[a-z0-9-]+\.)+[a-z]{2,})*|")
+
 def sha(dados):
     if not isinstance(dados, bytes):
         dados = json.dumps(dados, ensure_ascii=False, sort_keys=True).encode()
@@ -218,7 +221,7 @@ class Coleta:
             elif arquivos and not url and executavel not in {"docker", "podman"}:
                 cobertura = "parcial"  # o arquivo de entrada entra no hash; o que ele importa, não
             # Endereço, pasta e variável comum mudam o que a ferramenta faz; credencial pode ser renovada sem novo pedido.
-            config = {k: ({n: ("credencial" if SECRETO.search(str(n)) and not LUGAR.search(str(n)) and "://" not in str(x) else x) for n, x in v.items()} if isinstance(v, dict) else v)
+            config = {k: ({n: ("credencial" if SECRETO.search(str(n)) and not LUGAR.search(str(n)) and not MODO.fullmatch(str(x)) and "://" not in str(x) else x) for n, x in v.items()} if isinstance(v, dict) else v)
                       for k, v in s.items()}
             self.por("mcp", nome, fonte, self.segredado([config, arquivos]), versao, cobertura, riscos)
 

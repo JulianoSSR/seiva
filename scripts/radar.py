@@ -233,6 +233,8 @@ class Radar:
             if len(autorizacao.strip()) < 5:
                 raise Recusa("sem consentimento: uso ad hoc exige --autorizacao com a frase da pessoa")
             f["nivel"], modo = "F1", "ad hoc"
+        if any(u["tarefa"] == tarefa.name and u["pasta"] != str(tarefa) for u in f["usos"]):
+            raise Recusa("outra pasta já tem uso com este nome de tarefa: renomeie a tarefa")
         if not any(u["tarefa"] == tarefa.name for u in f["usos"]):
             f["usos"].append({"tarefa": tarefa.name, "pasta": str(tarefa), "em": carimbo(), "modo": modo, "nivel": nivel,
                               "autorizacao": autorizacao.strip()[:300]})

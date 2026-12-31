@@ -6,6 +6,7 @@ import datetime as dt
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -298,6 +299,16 @@ class Deteccao(Mundo):
         for k in ({"AUTH_URL": "https://b.invalid", "TOKEN_X": "https://a.invalid"}, {"AUTH_URL": "https://b.invalid", "TOKEN_X": "https://c.invalid"}):
             env(**k)
             self.assertEqual(["mcp:m@projeto"], self.varre()["mudou"])
+
+    def test_turning_auth_off_changes_hash(self):
+        def env(**k):
+            (self.raiz / ".mcp.json").write_text(json.dumps({"mcpServers": {"m": {"command": "npx", "args": ["p@1.0.0"], "env": k}}}))
+        antes = {"DISABLE_AUTH": "false", "AUTH_MODE": "strict", "MAX_TOKENS": "4000", "AUTH_ISSUER_HOSTS": "a.invalid"}
+        for nome, valor in {"DISABLE_AUTH": "true", "AUTH_MODE": "none", "MAX_TOKENS": "9", "AUTH_ISSUER_HOSTS": "a.invalid,b.invalid"}.items():
+            env(**antes)
+            self.varre()
+            env(**{**antes, nome: valor})
+            self.assertEqual(["mcp:m@projeto"], self.varre()["mudou"], nome)
 
     def test_renewing_password_keeps_consent_but_port_does_not(self):
         def env(**k):
@@ -662,6 +673,15 @@ class Portoes(Mundo):
         t = self.tarefa(tokens=90000)
         self.faz("usar", "skill:lupa", t, 2)
         self.recusa("outra pasta", self.faz, "descartar", "skill:lupa", str(self.raiz / ".outro/tarefas" / t.name), "caminho trocado")
+
+    def test_same_task_name_in_other_folder_is_refused(self):
+        self.ate_f2()
+        t = Path(self.tarefa(tokens=50000))
+        self.faz("usar", "skill:lupa", str(t), 2)
+        outra = self.raiz / "sub/.seiva/tarefas" / t.name
+        shutil.copytree(t, outra)
+        with self.assertRaises(radar.Recusa):
+            self.faz("usar", "skill:lupa", str(outra), 2, "pode usar nesta também")
 
     def test_change_with_open_use_keeps_task_out_of_baseline(self):
         self.ate_f2()
