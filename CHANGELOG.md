@@ -1,6 +1,6 @@
 # Registro de mudanças
 
-## Em desenvolvimento
+## 1.8.0 (2027-01-01)
 
 - **Símbolo na skill e no plugin.** O símbolo aparece no topo do `SKILL.md` e no campo `icon` do `plugin.json`, lido pelo diretório de plugins da Anthropic. O README já o mostrava.
 - **GitDiagram e GitReverse.** Entram na etapa de reconhecer, só para repositório público. O README ganhou o desenho do livro-razão e o link do mapa.

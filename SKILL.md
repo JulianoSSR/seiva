@@ -8,7 +8,7 @@ description: |
 license: MIT
 compatibility: Núcleo independente do aplicativo. Scripts exigem git, bash e dependências verificadas; estado e monitor usam Python 3. Capacidades de agentes, modelos e medição são detectadas por ambiente.
 metadata:
-  version: "1.7.0"
+  version: "1.8.0"
   author: "JulianoSSR"
 ---
 
