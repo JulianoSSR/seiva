@@ -73,4 +73,4 @@ LIMITAÇÕES: <o que não foi possível provar>
 
 Em rodada seguinte, cada conta recebida vira uma linha: `A-n → mitigado em <arquivo:linha>` ou `A-n → aberto: <motivo>`.
 
-Cada achado confirmado segue ao implementador, que é outro agente. Permissão, isolamento, migration e segredo cumprem as aprovações do projeto e as autorizações existentes. O verificador exercita regressão e mitigação; o portão só fecha pela regra de [revisão](../referencias/revisao.md).
+Cada achado confirmado segue para quem conserta, que nunca é o Resina. Permissão, isolamento, migration e segredo cumprem as aprovações do projeto e as autorizações existentes. O verificador exercita regressão e mitigação; o portão só fecha pela regra de [revisão](../referencias/revisao.md).

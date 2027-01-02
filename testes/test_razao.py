@@ -29,6 +29,9 @@ class Caso(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.t.parents[2])], check=True)
         with mock.patch("builtins.print"):
             et.init(self.t, self.t.parents[2])
+            e = json.loads((self.t / "estado.json").read_text())
+            e["teto_agentes"] = 0  # aqui se testa o livro; o teto de agentes tem teste em test_estado_tarefa.py
+            et.save(self.t, e)
         self.n = 0
 
     def achados(self, *lista):

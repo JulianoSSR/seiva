@@ -30,6 +30,7 @@ STALE_MINUTES = 15          # sem sinal por este tempo, "running" é suspeita de
 CONTEXT_LIMIT = 150000      # tokens: pacote + contexto herdado acima disto pedem divisão
 HANDOFF_PERCENT = 50        # contexto da sessão: daqui em diante a tarefa segue em sessão nova
 MAX_PARALLEL = 3            # tentativas running ao mesmo tempo
+TETO_AGENTES = 3            # agentes por mudança; outro só com conta grave aberta no livro-razão
 CATEGORIES = {"script", "rapido", "padrao", "forte", "profundo"}
 # Modelo da categoria (família Claude 5, aliases do Agent). O modelo padrão da
 # sessão nunca entra no lugar: agente sem modelo explícito não abre tentativa.
@@ -179,7 +180,7 @@ def validate_task(task):
 def empty(task):
     return {"schema": 1, "task_id": str(uuid.uuid4()), "task_path": str(task), "created_at": now(), "created_at_epoch": time.time(),
             "updated_at": now(), "repository": None, "baseline": None, "claims": {}, "livro": int(not (Path(task) / "achados.md").exists()),  # tarefa de antes do livro segue sem ele
-           
+            "teto_agentes": TETO_AGENTES,  # tarefa criada antes do teto segue sem ele
             "stages": {str(n): {"name": name, "status": "pendente", "artifacts": {}, "dependencies": {}}
                        for n, name in enumerate(NAMES)}, "attempts": {}}
 
@@ -755,9 +756,27 @@ def pending(work):
     if not found:
         print("nenhuma tarefa por terminar em " + str(work / "tarefas"))
 
+def agentes_usados(state):
+    """Redisparo de tentativa interrompida é o mesmo agente; a varredura do sistema inteiro conta à parte."""
+    return [k for k, a in state["attempts"].items() if not a.get("resumes") and "varredura" not in (a.get("agent") or "").lower()]
+
+def confere_teto(task, state, agent, resume, grave):
+    teto = state.get("teto_agentes")
+    if not teto or resume or "varredura" in agent.lower() or len(agentes_usados(state)) < teto:
+        return
+    linhas, erro = razao.ler(task)
+    if razao.defeito(task, state, linhas, erro):
+        raise Invalid("livro-razão com defeito: veja razao.py reparar antes de abrir agente além do teto")
+    c = razao.contas(linhas)
+    graves = [k for k in razao.abertas(c) if c[k]["gravidade"] in razao.GRAVES]
+    if grave not in graves:
+        raise Invalid("teto de %d agentes por mudança atingido; outro só para fechar conta grave aberta, com --achado-grave A-n (abertas: %s). "
+                      "Sem grave aberto, feche com comandos e diga na entrega o que ficou sem outra instância"
+                      % (teto, ", ".join(graves) or "nenhuma"))
+
 def attempt_start(task, attempt_id, agent, package, report, model=None, category=None, context_tokens=None,
                   above_limit="", resume=None, max_parallel=MAX_PARALLEL, fora_da_categoria="", ceiling=None,
-                  correction=""):
+                  correction="", grave=""):
     task = validate_task(task)
     if not re.fullmatch(r"[A-Za-z0-9._-]+", attempt_id):
         raise Invalid("identificador de tentativa inválido")
@@ -815,6 +834,7 @@ def attempt_start(task, attempt_id, agent, package, report, model=None, category
         if running >= max_parallel:
             raise Invalid("já há %d tentativas running (limite %d); espere terminar ou aumente --max-paralelo com motivo" %
                           (running, max_parallel))
+        confere_teto(task, state, agent, resume, grave)
         if resume:
             old = state["attempts"].get(resume)
             if not old or old.get("status") != "interrompida" or old.get("terminal") is not None:
@@ -826,7 +846,7 @@ def attempt_start(task, attempt_id, agent, package, report, model=None, category
             "model": model, "model_category": category, "effort": ESFORCO_DA_CATEGORIA[category],
             "fora_da_categoria": fora_da_categoria.strip() or None,
             "package_tokens_est": package_tokens, "inherited_context_tokens": context_tokens,
-            "above_limit_reason": above_limit.strip() or None, "resumes": resume, "token_ceiling": ceiling,
+            "above_limit_reason": above_limit.strip() or None, "resumes": resume, "achado_grave": grave or None, "token_ceiling": ceiling,
             "report_before": signature(fingerprint(artifact_path(task, report))), "ambiente": medicao.ambiente()}
         for a in wasted:
             a["overspend"].update(answered_by=attempt_id, correction=correction.strip())
@@ -1055,6 +1075,7 @@ def main(argv=None):
     parser.add_argument("--retoma")
     parser.add_argument("--teto-tokens", type=int)
     parser.add_argument("--correcao-gasto", default="")
+    parser.add_argument("--achado-grave", default="")
     parser.add_argument("--max-paralelo", type=int, default=MAX_PARALLEL)
     parser.add_argument("--modelo-real")
     parser.add_argument("--percentual", type=float)
@@ -1084,7 +1105,7 @@ def main(argv=None):
             attempt_start(task, *args, model=ns.modelo, category=ns.categoria, context_tokens=ns.contexto_tokens,
                           above_limit=ns.acima_do_limite, resume=ns.retoma, max_parallel=ns.max_paralelo,
                           fora_da_categoria=ns.fora_da_categoria, ceiling=ns.teto_tokens,
-                          correction=ns.correcao_gasto)
+                          correction=ns.correcao_gasto, grave=ns.achado_grave)
         elif cmd == "attempt-complete" and len(args) == 2:
             attempt_complete(task, *args, ns.artifact, ns.evidence, ns.modelo_real, ns.tokens)
         elif cmd == "attempt-ping" and len(args) == 1: attempt_ping(task, args[0])

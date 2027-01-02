@@ -6,7 +6,7 @@
 
 **Pare de confiar no "pronto" da IA. Exija a prova.**
 
-Uma skill para agentes de programação que organiza o trabalho pelo risco: planeja, constrói, manda **outra instância** revisar e só fecha com evidência. Gasta menos tokens no total, não só por token.
+Uma skill para agentes de programação que organiza o trabalho pelo risco: planeja, constrói, manda **outra instância** revisar e só fecha com evidência. Custa mais tokens que o trabalho direto; o ganho é o defeito que não chega à produção.
 
 [Instalar em 1 minuto](#instalação) · [Como funciona](#como-funciona) · [Seja testador](#seja-testador) · [Fluxo completo](SKILL.md)
 

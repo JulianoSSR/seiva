@@ -17,7 +17,7 @@ Modelos avaliam melhor o próprio texto (autopreferência), tendem a concordar c
 | Plano (etapa 4) | — | adversário + lentes acionadas, até 2 rodadas | adversário + lentes, até 3 rodadas | `plano.md`, relatório do batedor, fichas e `trechos.md` |
 | Código (etapa 8) | 1 revisor (a lente acionada, ou o adversário), 1 rodada | adversário em 1 rodada; lente só com sinal novo no diff; 2ª rodada só por CRÍTICO confirmado | lentes recalculadas pelo diff + adversário, até 3 rodadas | `diff.patch` (de `scripts/diff-tarefa.sh`), `plano.md`, fichas dos arquivos do diff, IDs abertos de `achados.md` |
 
-Revisores rodam em paralelo quando houver capacidade e só leem. Nenhum revisor corrige o que audita. Fichas e mapa do batedor são o ponto de partida: o revisor pode descobrir fora do mapa, rastrear dependentes e ler arquivo inteiro quando necessário, com justificativa breve.
+Os papéis de um portão cabem em um agente, e a mudança inteira em 3 ([teto](triagem.md#teto-de-agentes)). Revisores rodam em paralelo quando houver capacidade e só leem. Nenhum revisor corrige o que audita. Fichas e mapa do batedor são o ponto de partida: o revisor pode descobrir fora do mapa, rastrear dependentes e ler arquivo inteiro quando necessário, com justificativa breve.
 
 **N2, portão do código.** Em N2 as lentes atacam o plano, onde a proteção ainda é barata. No diff, o adversário revisa sozinho, a não ser que o diff real acione um sinal que o plano não previa (uma rota nova, uma escrita em tabela que não estava nas tarefas): aí entra a lente desse sinal, e só ela. Lente que atacou o plano não roda de novo. A exceção é a segurança: com a lente de segurança acionada, o Resina revisa o diff em modo mudança ([triagem](triagem.md)). Cada achado dela, se foi aceito, virou tarefa ou risco `R-n` no plano: o verificador confere na etapa 7 se a mitigação está no código, e o adversário cita o ID em uma linha (`A-3 → mitigado em arquivo:linha`) quando passa por ele. ALTO confirmado no diff volta ao implementador; outra instância confere o conserto com o comando e o `arquivo:linha`, com prova direcionada, sem repetir toda a exploração. Se faltar capacidade para conferir, o achado continua aberto.
 
@@ -38,7 +38,7 @@ Para cada achado, o orquestrador:
 |---|---|---|
 | `intencao` | Falta decisão de negócio, ou o pedido é ambíguo. | Pergunta ao usuário. |
 | `plano` | O plano está errado ou incompleto de forma que muda tarefas. | O construtor revisa; conta uma rodada. |
-| `ajuste` | Conserto pequeno que não muda a intenção. | No plano, o orquestrador corrige; no código, volta ao implementador. |
+| `ajuste` | Conserto pequeno que não muda a intenção. | O orquestrador corrige, no plano e no código. |
 | `adiar` | Real, mas fora do escopo ou MÉDIO e caro agora. | Vira item no registro de status do projeto (seção R do perfil), com o número pela regra do projeto, e aparece na entrega. Ficar só em `achados.md` não conta: essa pasta pode nem ser versionada. |
 
 5. **Registra** e leva ao [livro-razão](livro-razao.md) com `razao.py importar`: uma linha de veredito em `achados.md` por achado: `A-3 → confirmado · plano · agrupado com A-5 (mesma causa)`.

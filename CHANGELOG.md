@@ -1,5 +1,10 @@
 # Registro de mudanças
 
+## 1.8.1 (2027-01-02)
+
+- **Teto de 3 agentes por mudança.** O quarto só abre para fechar CRÍTICO ou ALTO aberto no livro-razão, com `attempt-start --achado-grave A-n`. Os papéis se juntam no mesmo agente e o orquestrador constrói. Tarefa criada antes segue sem teto (decisão do JulianoSSR, 2027-01-02, depois do teste às cegas com e sem Seiva).
+- **README sem promessa de economia.** O mesmo teste mediu pelo menos 3,5 vezes mais tokens que o trabalho direto.
+
 ## 1.8.0 (2027-01-01)
 
 - **Símbolo na skill e no plugin.** O símbolo aparece no topo do `SKILL.md` e no campo `icon` do `plugin.json`, lido pelo diretório de plugins da Anthropic. O README já o mostrava.

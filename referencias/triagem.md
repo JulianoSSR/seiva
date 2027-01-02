@@ -5,9 +5,9 @@
 | Nível | Quando | Etapas | Agentes (típico) |
 |---|---|---|---|
 | **N0 · Direto** | Pergunta, texto, ajuste de uma linha óbvio, renomear algo local. Nenhuma superfície sensível. | O orquestrador faz. Se tocou código, roda a verificação do projeto. | 0 |
-| **N1 · Leve** | 1 a 3 arquivos, fácil de desfazer, comportamento claro, nenhuma superfície sensível. | 2 (se preciso), 6, 7 e 8 com um revisor. Plano de até 5 linhas no registro. | 1 a 3 |
-| **N2 · Padrão** | Feature ou bug de vários arquivos, regra de negócio nova ou alterada, ou código que **usa** um mecanismo sensível que já existe sem mudar como ele funciona (uma rota nova que chama a checagem de permissão de sempre, uma consulta nova com o filtro de cliente de sempre). | Todas. | 5 a 10 |
-| **N3 · Crítico** | Pelo menos um critério da lista abaixo. | Todas, com os reforços. | 8 a 12 |
+| **N1 · Leve** | 1 a 3 arquivos, fácil de desfazer, comportamento claro, nenhuma superfície sensível. | 2 (se preciso), 6, 7 e 8 com um revisor. Plano de até 5 linhas no registro. | 1 |
+| **N2 · Padrão** | Feature ou bug de vários arquivos, regra de negócio nova ou alterada, ou código que **usa** um mecanismo sensível que já existe sem mudar como ele funciona (uma rota nova que chama a checagem de permissão de sempre, uma consulta nova com o filtro de cliente de sempre). | Todas. | 2 a 3 |
+| **N3 · Crítico** | Pelo menos um critério da lista abaixo. | Todas, com os reforços. | 3 |
 
 **Critérios de N3.** Cada um se verifica olhando o pedido, o relatório do batedor ou o diff:
 
@@ -29,6 +29,26 @@ Regras:
 - Pedido explícito de rigor ("revisa tudo", "não pode dar erro") sem superfície sensível citável vale N1 com um revisor a mais: dois revisores no portão do código, de modelos diferentes quando der. Com superfície citável, vale o nível dela, N2 no mínimo.
 - Pedido de pressa não rebaixa um N3: diga o risco e pergunte.
 
+## Teto de agentes
+
+**No máximo 3 agentes por mudança, em qualquer nível.** O quarto só abre para fechar CRÍTICO ou ALTO confirmado e ainda aberto no livro-razão: `attempt-start --achado-grave A-n`. Sem conta grave aberta, o comando recusa.
+
+O orquestrador reconhece o terreno, escreve o plano, constrói e conserta. Os agentes vão para onde só outra instância serve:
+
+| Agente | N1 | N2 | N3 |
+|---|---|---|---|
+| 1 | revisor do diff, com a quebra curta | plano: adversário com as lentes acionadas | plano: adversário com as lentes acionadas |
+| 2 | — | diff: verificador, adversário e lente de sinal novo; com sinal de segurança, também a quebra completa do Resina | diff: verificador, adversário e lentes |
+| 3 | — | só com um segundo sinal sensível no diff, que se cita | Resina em modo mudança |
+| 4 | só com grave aberto | só com grave aberto | só com grave aberto: confere o conserto |
+
+- Um agente que junta papéis recebe os arquivos de papel e de lente de cada um, no mesmo pacote, e usa a categoria mais alta entre eles.
+- Redisparo de agente interrompido não conta. A varredura do sistema inteiro é tarefa própria e conta à parte.
+- Conserto de MÉDIO ou BAIXO fecha com comando e teste. Se nenhuma outra instância o conferiu, a entrega diz isso.
+- Não cabe em 3? Parta a tarefa em entregas separadas. Partir só para ganhar mais agentes é furar o teto.
+
+Origem: no teste às cegas de 2027-01-01, a entrega com 10 agentes custou de 3 a 4 vezes mais que as de 2 e 3 agentes e teve a menor nota das três. É amostra pequena. Onde outro trecho pedir um agente por papel, vale esta tabela.
+
 ## Sinais que acionam cada lente
 
 Leia o pedido, o relatório do batedor, o plano e, na etapa 8, o diff. **Anote no registro o sinal que acionou cada lente**: a evolução da skill depende dessa anotação.
@@ -47,15 +67,15 @@ Leia o pedido, o relatório do batedor, o plano e, na etapa 8, o diff. **Anote n
 **Mestre invasor (Resina)** ([papel](../papeis/invasor.md)), `forte` nos dois modos:
 
 - **Varredura** do sistema inteiro: na criação do perfil, uma vez em projeto cuja linha `Varredura do Resina` do perfil diz `nunca` ou `adiada` ou não existe, a pedido do usuário e em N3 cujo objeto é segurança (endurecer o sistema, fechar brecha; N3 que só passa por permissão ou migration não conta). Conta 2 agentes à parte (o Resina e o revisor), ditos na triagem numa linha própria. Antes, confirme capacidades e orçamento pela integração detectada. Com restrição ou leva que não cabe, a varredura fica adiada; sem histórico comparável, declare custo desconhecido. Números de ensaio antigo não são piso nem previsão de outra tarefa.
-- **Modo mudança**: no portão do código de N2 e N3 quando a lente de segurança acionou, na triagem ou pelo diff, no lugar dela. Em N2 é a exceção à regra de que a lente que atacou o plano não volta no diff ([revisão](revisao.md)): o Resina entra mesmo assim. Lente e Resina juntos no mesmo diff dobram o custo e não acham mais. No diff do conserto de uma varredura da mesma tarefa revisa a lente de segurança, sem um segundo Resina. Soma 2 agentes ao portão em N2 (o Resina e o revisor) e 1 em N3 (o revisor), e o Resina conta no teto de revisores do portão.
+- **Modo mudança**: no portão do código de N2 e N3 quando a lente de segurança acionou, na triagem ou pelo diff, no lugar dela. Em N2 é a exceção à regra de que a lente que atacou o plano não volta no diff ([revisão](revisao.md)): o Resina entra mesmo assim. Lente e Resina juntos no mesmo diff dobram o custo e não acham mais. No diff do conserto de uma varredura da mesma tarefa revisa a lente de segurança, sem um segundo Resina. O Resina conta no [teto de agentes](#teto-de-agentes).
 
 - **Quebra ao fim de cada criação.** N0: só os comandos. N1 com código e N2 sem sinal de segurança: o revisor ou adversário do portão faz a quebra curta, sem agente a mais. N2 com sinal e N3: o modo mudança acima já é a quebra completa.
 
-O relatório passa por um revisor `padrao` de contexto limpo antes de virar conserto. Quem conserta é outro agente, e a baixa é de quem não consertou ([livro-razão](livro-razao.md)).
+O orquestrador confere a prova de cada achado do relatório antes de virar conserto. Quem achou não conserta, e a baixa é de quem não consertou ([livro-razão](livro-razao.md)).
 
 **Adversário:** revisa o plano em N2 e N3 e o diff em N2 e N3. Em N2, no diff, só entra junto com ele a lente de um sinal que o plano não previa ([revisão](revisao.md)). Em N1, se nenhuma lente acionar no diff, o adversário é o revisor.
 
-**Teto:** até 4 revisores por portão. Se acionarem mais, junte lentes afins no mesmo agente (desempenho com operação, contrato com dados) ou parta a tarefa.
+**Muitas lentes acionadas:** vão juntas no agente do portão, dentro do [teto](#teto-de-agentes), ou a tarefa se parte.
 
 ## Partir a tarefa
 
@@ -68,5 +88,5 @@ Nível: N2 — regra de negócio nova em 4 arquivos; usa o filtro de cliente exi
 Superfícies: dados (escrita em tabela), contrato (app instalado lê o campo)
 Lentes: plano → adversário, dados (sinal: escrita em tabela), contrato (sinal: campo lido pelo app) · diff → adversário + lente de sinal novo
 Categorias: batedor rapido · construtor padrao · adversário padrao · lentes padrao · implementador padrao · verificador padrao · revisor padrao · conserto padrao (uma por papel; o disparo passa o modelo explícito e o relatório registra o real, ver [modelos](modelos.md))
-Orçamento: 8 agentes · paradas com o usuário: plano, entrega
+Orçamento: 2 agentes · paradas com o usuário: plano, entrega
 ```

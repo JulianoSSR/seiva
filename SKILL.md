@@ -8,7 +8,7 @@ description: |
 license: MIT
 compatibility: Núcleo independente do aplicativo. Scripts exigem git, bash e dependências verificadas; estado e monitor usam Python 3. Capacidades de agentes, modelos e medição são detectadas por ambiente.
 metadata:
-  version: "1.8.0"
+  version: "1.8.1"
   author: "JulianoSSR"
 ---
 
@@ -64,6 +64,8 @@ Em retomada, siga [retomada](referencias/retomada.md): localizar tarefa, ler con
 
 Use `scripts/nova-tarefa.sh <pasta-de-trabalho> <slug>` para guardar base e foto inicial da árvore. Classifique por [triagem](referencias/triagem.md): nível, superfícies concretas, lentes e sinal de cada uma, categoria e orçamento. Bug já classificado parte da gravidade registrada; divergência precisa de motivo.
 
+**No máximo 3 agentes por mudança.** O quarto só abre com CRÍTICO ou ALTO aberto no livro-razão (`--achado-grave A-n`). Quem faz o quê está no [teto de agentes](referencias/triagem.md#teto-de-agentes).
+
 Procure escape em tarefas anteriores pelos arquivos entregues, lendo só registros pertinentes. Resuma ao usuário nível, motivo, lentes, orçamento e pontos de decisão. Não repita pedido de autorização já concedida.
 
 Antes da leva, confira orçamento pela fonte suportada, grave próxima ação e pacote. Sem saldo confiável, não invente uma previsão que cabe. Nível sensível permanece sensível mesmo quando não cabe.
@@ -90,7 +92,7 @@ Suspeita grave é medida antes de descarte. Cada achado mantém ID, status e evi
 
 ### 6 · Construir
 
-O [implementador](papeis/implementador.md) recebe tarefa, arquivos exclusivos e critério de pronto. Premissa desmentida volta com evidência. Mudança dependente é sequencial; em N3 não há edição paralela. Testes seguem regras e comandos do projeto.
+O orquestrador constrói, seguindo o [implementador](papeis/implementador.md). Se delegar, o agente conta no teto e recebe tarefa, arquivos exclusivos e critério de pronto. Premissa desmentida volta com evidência. Mudança dependente é sequencial; em N3 não há edição paralela. Testes seguem regras e comandos do projeto.
 
 ### 7 · Verificar
 
@@ -102,7 +104,7 @@ O [verificador](papeis/verificador.md) é outra instância; em N3, outro modelo 
 
 Recalcule lentes pelo diff. N1 tem revisor; N2, adversário e lente de sinal novo; N3, lentes e adversário. Confirme os achados do plano pelo ID. Correção grave recebe verificação direcionada, ainda que não abra nova exploração geral. [Revisão](referencias/revisao.md) define fechamento.
 
-**Resina**, o [mestre invasor](papeis/invasor.md), fecha toda criação tentando quebrar, invadir e contaminar o que foi feito. Em N1 e em N2 sem sinal de segurança, o revisor que já roda faz a quebra curta; em N2 com sinal e em N3 entra o Resina próprio. Leitura é o padrão; execução só em ensaio isolado, com dado falso e autorização. Ele relata, outro agente julga, outro conserta e outro confere.
+**Resina**, o [mestre invasor](papeis/invasor.md), fecha toda criação tentando quebrar, invadir e contaminar o que foi feito. Em N1 e em N2 sem sinal de segurança, o revisor que já roda faz a quebra curta; em N2 com sinal e em N3 entra o Resina próprio. Leitura é o padrão; execução só em ensaio isolado, com dado falso e autorização. Ele relata; o orquestrador julga e conserta; grave só baixa com a conferência de outra instância.
 
 As contas ficam no [livro-razão](referencias/livro-razao.md): `razao.py passar` dá ao próximo agente só o saldo, e as etapas 8 e 9 não fecham com grave sem baixa.
 

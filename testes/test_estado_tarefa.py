@@ -60,6 +60,37 @@ class StateTests(unittest.TestCase):
         self.quiet(m.diff, self.task, names)
         return (self.task / "diff.patch").read_bytes()
 
+    def test_quarto_agente_so_com_conta_grave_aberta(self):
+        self.init()
+        (self.task / "pacote.md").write_text("pacote")
+        def abre(n, agente="revisor", **k):
+            self.quiet(m.attempt_start, self.task, "t%d" % n, agente, "pacote.md", "r%d.md" % n, category="forte", max_parallel=9, **k)
+        for n in range(1, 4):
+            abre(n, "revisor %d" % n)
+        with self.assertRaisesRegex(m.Invalid, "teto de 3 agentes"):
+            abre(4, "revisor 4")
+        with self.assertRaisesRegex(m.Invalid, "teto de 3 agentes"):
+            abre(4, "revisor 4", grave="A-1")
+        abre(5, "Resina varredura")
+        self.quiet(m.attempt_interrupt, self.task, "t3", "caiu", 10)
+        abre(6, "revisor 3", resume="t3")
+        for sev, conta in (("MÉDIO", "P-1"), ("ALTO", "P-2")):
+            subprocess.run(["python3", str(CORE.parent / "razao.py"), "abrir", str(self.task), "--gravidade", sev, "--onde", "a.py:1", "--texto", "x"], check=True, capture_output=True)
+        with self.assertRaisesRegex(m.Invalid, "P-2"):
+            abre(7, "conferente", grave="P-1")
+        abre(7, "conferente", grave="P-2")
+        estado = self.state()
+        self.assertEqual("P-2", estado["attempts"]["t7"]["achado_grave"])
+
+    def test_tarefa_de_antes_do_teto_segue_sem_ele(self):
+        self.init()
+        estado = self.state()
+        del estado["teto_agentes"]
+        self.quiet(m.save, self.task, estado)
+        (self.task / "pacote.md").write_text("pacote")
+        for n in range(1, 6):
+            self.quiet(m.attempt_start, self.task, "t%d" % n, "a%d" % n, "pacote.md", "r%d.md" % n, category="forte", max_parallel=9)
+
     def test_init_snapshots_staged_unstaged_without_index_change(self):
         p = self.repo / "tracked"
         p.write_text("staged\n")

@@ -124,6 +124,9 @@ class Mundo(unittest.TestCase):
         """Tentativa concluída, com relatório e, se pedido, a conversa que prova que outro agente rodou."""
         (t / ("relatorios/pacote-%s.md" % nome)).write_text("pacote " + nome)
         with mock.patch("builtins.print"):
+            e = json.loads((Path(t) / "estado.json").read_text())
+            e["teto_agentes"] = 0  # aqui se testa o radar; o teto de agentes tem teste em test_estado_tarefa.py
+            estado_tarefa.save(t, e)
             estado_tarefa.attempt_start(t, nome, papel, "relatorios/pacote-%s.md" % nome, "relatorios/%s.md" % nome, category="padrao")
             ident = json.loads((t / "estado.json").read_text())["task_id"]
             (t / ("relatorios/%s.md" % nome)).write_text("\n".join(["STATUS: concluído", *linhas]) +
