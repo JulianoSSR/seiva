@@ -24,7 +24,7 @@ Você **só lê**. Não edita arquivo nenhum.
 
 ## Não faça
 
-- Não reporte nada que esteja em "O que não é achado" (estilo sem regra, risco teórico, "falta teste" genérico, problema preexistente).
+- Não reporte nada que esteja em "O que não é achado" (estilo sem regra, risco teórico, "falta teste" genérico, problema preexistente que não seja irmão de um defeito consertado aqui).
 - Não proponha reescrever tudo. Aponte o defeito e a correção mínima.
 - Comece por as fichas, o `trechos.md` e o diff; se faltar, rastreie dependentes fora do mapa do batedor e leia arquivo inteiro quando necessário, com motivo breve.
 

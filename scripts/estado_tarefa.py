@@ -30,7 +30,7 @@ STALE_MINUTES = 15          # sem sinal por este tempo, "running" é suspeita de
 CONTEXT_LIMIT = 150000      # tokens: pacote + contexto herdado acima disto pedem divisão
 HANDOFF_PERCENT = 50        # contexto da sessão: daqui em diante a tarefa segue em sessão nova
 MAX_PARALLEL = 3            # tentativas running ao mesmo tempo
-TETO_AGENTES = 3            # agentes por mudança; outro só com conta grave aberta no livro-razão
+TETO_AGENTES = 3            # agentes por mudança; mais um, e só um, com conta grave aberta no livro-razão
 CATEGORIES = {"script", "rapido", "padrao", "forte", "profundo"}
 # Modelo da categoria (família Claude 5, aliases do Agent). O modelo padrão da
 # sessão nunca entra no lugar: agente sem modelo explícito não abre tentativa.
@@ -757,13 +757,21 @@ def pending(work):
         print("nenhuma tarefa por terminar em " + str(work / "tarefas"))
 
 def agentes_usados(state):
-    """Redisparo de tentativa interrompida é o mesmo agente; a varredura do sistema inteiro conta à parte."""
-    return [k for k, a in state["attempts"].items() if not a.get("resumes") and "varredura" not in (a.get("agent") or "").lower()]
+    """Redisparo de tentativa interrompida é o mesmo agente; a varredura do sistema inteiro conta à parte;
+    conserto do próprio orquestrador precisa de tentativa no livro, mas não é agente."""
+    return [k for k, a in state["attempts"].items() if not a.get("resumes") and not fora_do_teto(a.get("agent"))]
+
+def fora_do_teto(agent):
+    return any(p in (agent or "").lower() for p in ("varredura", "orquestrador"))
 
 def confere_teto(task, state, agent, resume, grave):
     teto = state.get("teto_agentes")
-    if not teto or resume or "varredura" in agent.lower() or len(agentes_usados(state)) < teto:
+    usados = len(agentes_usados(state))
+    if not teto or resume or fora_do_teto(agent) or usados < teto:
         return
+    if usados > teto:
+        raise Invalid("já rodaram %d agentes: %d e o extra da conta grave. Grave ainda aberto é pendência: pare, diga na entrega "
+                      "e leve à pessoa" % (usados, teto))
     linhas, erro = razao.ler(task)
     if razao.defeito(task, state, linhas, erro):
         raise Invalid("livro-razão com defeito: veja razao.py reparar antes de abrir agente além do teto")

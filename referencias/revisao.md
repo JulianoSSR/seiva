@@ -64,7 +64,7 @@ Vale para todas as lentes:
 - "falta teste" genérico, sem apontar o comportamento que ficaria descoberto;
 - dependência desatualizada sem falha conhecida que se aplique aqui;
 - negação de serviço teórica sem vetor;
-- problema preexistente sem relação com o fluxo alterado. Se a mudança o torna alcançável ou amplia seu risco, julgue no portão atual. Nos demais casos vira `adiar`, com a anotação "preexistente", e não bloqueia;
+- problema preexistente sem relação com o fluxo alterado. Se a mudança o torna alcançável ou amplia seu risco, julgue no portão atual. **Irmão não se adia:** se a mudança já conserta um defeito que viola regra inegociável do projeto (dado de um cliente aparecendo para outro, por exemplo), o mesmo defeito nos outros caminhos do mesmo dado entra nesta entrega, inclusive com registro antigo. Se o conserto for grande ou pedir decisão, fica como grave aberto e é a primeira linha da entrega. Nos demais casos vira `adiar`, com a anotação "preexistente", e não bloqueia;
 - arquivo que é só teste, a não ser que o teste esteja provando a coisa errada.
 
 ## Independência honesta

@@ -31,7 +31,7 @@ Regras:
 
 ## Teto de agentes
 
-**No máximo 3 agentes por mudança, em qualquer nível.** O quarto só abre para fechar CRÍTICO ou ALTO confirmado e ainda aberto no livro-razão: `attempt-start --achado-grave A-n`. Sem conta grave aberta, o comando recusa.
+**No máximo 3 agentes por mudança, em qualquer nível.** O quarto só abre para fechar CRÍTICO ou ALTO confirmado e ainda aberto no livro-razão: `attempt-start --achado-grave A-n`. Sem conta grave aberta, o comando recusa. Não há quinto: grave que o quarto deixou aberto é pendência, dita na entrega e levada à pessoa.
 
 O orquestrador reconhece o terreno, escreve o plano, constrói e conserta. Os agentes vão para onde só outra instância serve:
 
@@ -43,7 +43,7 @@ O orquestrador reconhece o terreno, escreve o plano, constrói e conserta. Os ag
 | 4 | só com grave aberto | só com grave aberto | só com grave aberto: confere o conserto |
 
 - Um agente que junta papéis recebe os arquivos de papel e de lente de cada um, no mesmo pacote, e usa a categoria mais alta entre eles.
-- Redisparo de agente interrompido não conta. A varredura do sistema inteiro é tarefa própria e conta à parte.
+- O conserto do orquestrador entra no livro com uma tentativa cujo agente tem `orquestrador` no nome, e não conta. Redisparo de agente interrompido também não. A varredura do sistema inteiro é tarefa própria e conta à parte.
 - Conserto de MÉDIO ou BAIXO fecha com comando e teste. Se nenhuma outra instância o conferiu, a entrega diz isso.
 - Não cabe em 3? Parta a tarefa em entregas separadas. Partir só para ganhar mais agentes é furar o teto.
 

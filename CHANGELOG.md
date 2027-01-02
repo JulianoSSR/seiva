@@ -2,7 +2,8 @@
 
 ## 1.8.1 (2027-01-02)
 
-- **Teto de 3 agentes por mudança.** O quarto só abre para fechar CRÍTICO ou ALTO aberto no livro-razão, com `attempt-start --achado-grave A-n`. Os papéis se juntam no mesmo agente e o orquestrador constrói. Tarefa criada antes segue sem teto (decisão do JulianoSSR, 2027-01-02, depois do teste às cegas com e sem Seiva).
+- **Teto de 3 agentes por mudança.** O quarto só abre para fechar CRÍTICO ou ALTO aberto no livro-razão, com `attempt-start --achado-grave A-n`, e não há quinto. Os papéis se juntam no mesmo agente e o orquestrador constrói. Tarefa criada antes segue sem teto (decisão do JulianoSSR, 2027-01-02, depois do teste às cegas com e sem Seiva).
+- **Irmão de defeito inegociável não se adia.** Numa das três entregas do teste do teto, a Seiva fechou o vazamento entre cooperativas em dois caminhos e deixou os relatórios abertos, só avisando. Foi a pior nota das nove. Regra escrita depois do teste, ainda sem repetição que a comprove.
 - **README sem promessa de economia.** O mesmo teste mediu pelo menos 3,5 vezes mais tokens que o trabalho direto.
 
 ## 1.8.0 (2027-01-01)

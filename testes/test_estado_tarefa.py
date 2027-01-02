@@ -81,6 +81,9 @@ class StateTests(unittest.TestCase):
         abre(7, "conferente", grave="P-2")
         estado = self.state()
         self.assertEqual("P-2", estado["attempts"]["t7"]["achado_grave"])
+        abre(8, "conserto do orquestrador")
+        with self.assertRaisesRegex(m.Invalid, "leve à pessoa"):
+            abre(9, "outro conferente", grave="P-2")
 
     def test_tarefa_de_antes_do_teto_segue_sem_ele(self):
         self.init()
